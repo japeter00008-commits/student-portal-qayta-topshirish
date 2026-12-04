@@ -3,13 +3,16 @@ const { KUNLAR, KUN_QISQA, fmtDate, sigim } = require('./time');
 
 const ROLLAR = {
   admin: 'Administrator', dekanat: 'Dekanat', teacher: "O'qituvchi",
-  tyutor: 'Tyutor', xodim: "Bo'lim xodimi", student: 'Talaba',
+  tyutor: 'Tyutor', xodim: "Bo'lim xodimi", nazoratchi: 'Nazoratchi',
+  student_servis: 'Student servis', student: 'Talaba',
 };
 const TURLAR = { fakultet: 'Fakultet', dekanat: 'Dekanat', kafedra: 'Kafedra', bolim: "Bo'lim", markaz: 'Markaz' };
 const HOLATLAR = {
   kutilmoqda: 'Kutilmoqda', tasdiqlandi: 'Tasdiqlandi', qabul_qilindi: 'Qabul qilindi',
   kelmadi: 'Kelmadi', rad_etildi: 'Rad etildi', bekor_qilindi: 'Bekor qilindi',
   yuborildi: 'Yuborildi', yakunlandi: 'Yakunlandi',
+  otdi: "O'tdi (60↑)", qayta_oqish: "Qayta o'qiydi",
+  tolanmagan: "To'lanmagan", tolangan: "To'langan",
 };
 const SABABLAR = {
   qarzdorlik: 'Akademik qarzdorlik',

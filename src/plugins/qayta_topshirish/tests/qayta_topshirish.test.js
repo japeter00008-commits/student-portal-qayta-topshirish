@@ -103,3 +103,63 @@ test('RBAC va noto\'g\'ri ID himoyasi', async () => {
   assert.equal((await talaba1.get('/qayta_topshirish/ariza/abc')).status, 404);
   assert.equal((await talaba1.get('/qayta_topshirish/ariza/999999')).status, 404);
 });
+
+test('Doskadagi jarayon: 60↓ qarzdorlik -> E\'lon -> <60 Qayta o\'qish -> Nazoratchi -> Student servis', async () => {
+  const dekan = await login(app, 'dekan_at');
+  const teacher = await login(app, 'karimova');
+  const admin = await login(app, 'admin');
+  const talaba1Id = await userId('talaba1');
+  const teacherId = await userId('karimova');
+  const { rows: [fan] } = await pool.query("SELECT id FROM qayta_topshirish_fanlar WHERE status = 'faol' LIMIT 1");
+  assert.ok(fan);
+
+  // 1. 60 dan past fan biriktirish
+  let r = await dekan.form('/qayta_topshirish/qarzdorlik', {
+    student_id: talaba1Id,
+    fan_id: fan.id,
+    joriy_baho: '45',
+    izoh: 'Yakuniy 60 dan past',
+  });
+  assert.equal(r.status, 302);
+
+  // 2. Dekanat E'lon yaratadi (sana, soat, qayerda, format)
+  r = await dekan.form('/qayta_topshirish/elon', {
+    student_id: talaba1Id,
+    fan_id: fan.id,
+    teacher_id: teacherId,
+    topshirish_sanasi: '2026-12-20',
+    topshirish_vaqti: '14:00',
+    topshirish_joyi: '204-xona',
+    topshirish_formati: 'offline',
+  });
+  assert.equal(r.status, 302);
+  const elonId = Number(r.headers.location.split('/').pop());
+
+  // 3. O'qituvchi < 60 baho qo'yadi -> qayta_oqish ga o'tadi
+  r = await teacher.form(`/qayta_topshirish/ariza/${elonId}/baho`, {
+    baho: '42',
+    oqituvchi_xulosasi: 'Qayta o\'qishga',
+  });
+  assert.equal(r.status, 302);
+
+  // 4. Nazoratchi (yoki admin/dekanat) ogohlantirish yuboradi
+  r = await admin.form(`/qayta_topshirish/ariza/${elonId}/ogohlantirish`, {
+    ogohlantirish_matni: 'Kechikmasdan keling',
+  });
+  assert.equal(r.status, 302);
+
+  // 5. Student servis: to'lov va dostup ochish
+  r = await admin.form(`/qayta_topshirish/ariza/${elonId}/servis`, {
+    tolov_holati: 'tolangan',
+    tolov_summasi: '500000',
+    dostup_ochilgan: '1',
+    student_servis_izoh: 'Dostup ochildi',
+  });
+  assert.equal(r.status, 302);
+
+  const { rows: [row] } = await pool.query('SELECT * FROM qayta_topshirish_arizalar WHERE id = $1', [elonId]);
+  assert.equal(row.natija_holati, 'qayta_oqish');
+  assert.equal(row.tolov_holati, 'tolangan');
+  assert.equal(row.dostup_ochilgan, true);
+  assert.equal(row.ogohlantirish_matni, 'Kechikmasdan keling');
+});

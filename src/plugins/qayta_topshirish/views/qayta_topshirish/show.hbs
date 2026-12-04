@@ -1,5 +1,5 @@
 <div class="head">
-  <h1>Ariza #{{ariza.id}}</h1>
+  <h1>Ariza / E'lon #{{ariza.id}}</h1>
   <div class="actions">
     {{#if canCancel}}
       <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/bekor" data-once data-confirm="Arizani bekor qilasizmi?">
@@ -11,10 +11,21 @@
   </div>
 </div>
 
+{{#if ariza.ogohlantirish_matni}}
+<section class="card" style="border-left:4px solid #d97706">
+  <h2>⚠ Nazoratchi ogohlantirishi</h2>
+  <p>{{ariza.ogohlantirish_matni}}</p>
+  <small class="muted">
+    {{#if ariza.n_familiya}}{{ariza.n_familiya}} {{ariza.n_ism}} · {{/if}}
+    {{#if ariza.ogohlantirish_vaqti}}{{sana ariza.ogohlantirish_vaqti}}{{/if}}
+  </small>
+</section>
+{{/if}}
+
 <div class="grid two">
   <section class="card">
     <h2>Ariza ma'lumotlari</h2>
-    <p>{{> badge s=ariza.status}}</p>
+    <p>{{> badge s=ariza.status}} {{#if ariza.natija_holati}}{{> badge s=ariza.natija_holati}}{{/if}}</p>
     <dl class="kv">
       {{#unless isStudent}}
         <dt>Talaba</dt>
@@ -37,18 +48,35 @@
   </section>
 
   <section class="card">
-    <h2>Ko'rib chiqish va natija</h2>
+    <h2>E'lon va natija</h2>
     <dl class="kv">
       <dt>Qabul qiluvchi o'qituvchi</dt>
       <dd>{{#if ariza.t_familiya}}{{ariza.t_familiya}} {{ariza.t_ism}} {{ariza.t_ochestva}}{{else}}<span class="muted">Belgilanmagan</span>{{/if}}</dd>
-      <dt>Topshirish sanasi</dt>
-      <dd>{{#if ariza.topshirish_sanasi}}<b class="mono">{{sana ariza.topshirish_sanasi}}</b>{{else}}<span class="muted">Belgilanmagan</span>{{/if}}</dd>
+      <dt>Sana va soat</dt>
+      <dd>
+        {{#if ariza.topshirish_sanasi}}
+          <b class="mono">{{sana ariza.topshirish_sanasi}}</b>{{#if ariza.topshirish_vaqti}} · <b>{{ariza.topshirish_vaqti}}</b>{{/if}}
+        {{else}}
+          <span class="muted">Belgilanmagan</span>
+        {{/if}}
+      </dd>
+      <dt>Qayerda</dt>
+      <dd>{{#if ariza.topshirish_joyi}}<b>{{ariza.topshirish_joyi}}</b>{{else}}<span class="muted">Belgilanmagan</span>{{/if}}</dd>
+      <dt>Format</dt>
+      <dd>{{#if ariza.format_nomi}}{{ariza.format_nomi}}{{else}}<span class="muted">Belgilanmagan</span>{{/if}}</dd>
       {{#if ariza.dekanat_izoh}}
         <dt>Dekanat izohi</dt>
         <dd>{{ariza.dekanat_izoh}}</dd>
       {{/if}}
       <dt>Yakuniy ball</dt>
-      <dd>{{#if ariza.baho}}<b>{{ariza.baho}} / 100</b>{{else}}<span class="muted">Kiritilmagan</span>{{/if}}</dd>
+      <dd>
+        {{#if ariza.baho}}
+          <b>{{ariza.baho}} / 100</b>
+          {{#if ariza.natija_holati}} {{> badge s=ariza.natija_holati}}{{/if}}
+        {{else}}
+          <span class="muted">Kiritilmagan</span>
+        {{/if}}
+      </dd>
       {{#if ariza.oqituvchi_xulosasi}}
         <dt>O'qituvchi xulosasi</dt>
         <dd>{{ariza.oqituvchi_xulosasi}}</dd>
@@ -57,9 +85,27 @@
   </section>
 </div>
 
+{{#if (eq ariza.natija_holati 'qayta_oqish')}}
+<section class="card">
+  <h2>Student servis — Qayta o'qish va to'lov holati</h2>
+  <dl class="kv">
+    <dt>Qayta o'qish</dt>
+    <dd>60 dan past ball sababli qayta o'qishga o'tkazilgan ({{ariza.kredit}} kredit)</dd>
+    <dt>To'lov holati</dt>
+    <dd>{{> badge s=ariza.tolov_holati}}{{#if ariza.tolov_summasi}} · <b>{{ariza.tolov_summasi}} so'm</b>{{/if}}</dd>
+    <dt>Dostup</dt>
+    <dd>{{#if ariza.dostup_ochilgan}}<b style="color:#15803d">✓ Dostup ochilgan</b>{{else}}<span class="muted">Yopiq (to'lovdan keyin ochiladi)</span>{{/if}}</dd>
+    {{#if ariza.student_servis_izoh}}
+      <dt>Izoh</dt>
+      <dd>{{ariza.student_servis_izoh}}</dd>
+    {{/if}}
+  </dl>
+</section>
+{{/if}}
+
 {{#if canManage}}
 <section class="card">
-  <h2>Dekanat qarori</h2>
+  <h2>Dekanat qarori (E'lon berish)</h2>
   <div class="grid two">
     <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/status" data-once>
       {{> csrf}}
@@ -74,15 +120,36 @@
           {{/each}}
         </select>
       </div>
-      <div class="field">
-        <label for="topshirish_sanasi">Qayta topshirish sanasi</label>
-        <input type="date" id="topshirish_sanasi" name="topshirish_sanasi" value="{{topshirishSanasiVal}}" required>
+      <div class="row">
+        <div class="field">
+          <label for="topshirish_sanasi">Sana (kun.oy.yil)</label>
+          <input type="date" id="topshirish_sanasi" name="topshirish_sanasi" value="{{topshirishSanasiVal}}" required>
+        </div>
+        <div class="field">
+          <label for="topshirish_vaqti">Soat</label>
+          <input type="time" id="topshirish_vaqti" name="topshirish_vaqti" value="{{ariza.topshirish_vaqti}}">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="topshirish_joyi">Qayerda (xona / bino)</label>
+          <input type="text" id="topshirish_joyi" name="topshirish_joyi" value="{{ariza.topshirish_joyi}}" maxlength="200" placeholder="Masalan: B-bino, 204-xona">
+        </div>
+        <div class="field">
+          <label for="topshirish_formati">Format</label>
+          <select id="topshirish_formati" name="topshirish_formati">
+            <option value="">— tanlang —</option>
+            {{#each formatTurlari}}
+              <option value="{{kod}}" {{sel kod ../ariza.topshirish_formati}}>{{nomi}}</option>
+            {{/each}}
+          </select>
+        </div>
       </div>
       <div class="field">
         <label for="dekanat_izoh_ok">Dekanat izohi (ixtiyoriy)</label>
         <textarea id="dekanat_izoh_ok" name="dekanat_izoh" maxlength="2000">{{ariza.dekanat_izoh}}</textarea>
       </div>
-      <button class="btn-primary" type="submit">Tasdiqlash</button>
+      <button class="btn-primary" type="submit">Tasdiqlash va E'lon berish</button>
     </form>
 
     <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/status" data-once data-confirm="Ariza rad etilsinmi?">
@@ -102,6 +169,7 @@
 {{#if canGrade}}
 <section class="card">
   <h2>Qayta topshirish natijasini kiritish</h2>
+  <p class="muted">60 va undan yuqori ball — <b>O'tdi (60↑)</b>; 60 dan past ball — avtomatik <b>Qayta o'qish (Student servis)</b> ga o'tadi.</p>
   <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/baho" data-once data-confirm="Natija saqlanib, ariza yakunlansinmi?">
     {{> csrf}}
     <div class="row">
@@ -115,6 +183,50 @@
       <textarea id="oqituvchi_xulosasi" name="oqituvchi_xulosasi" maxlength="2000" placeholder="Imtihon natijasi bo'yicha qisqacha xulosa"></textarea>
     </div>
     <button class="btn-primary" type="submit">Bahoni saqlash va yakunlash</button>
+  </form>
+</section>
+{{/if}}
+
+{{#if canWarn}}
+<section class="card">
+  <h2>Nazoratchi — Ogohlantirish yuborish</h2>
+  <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/ogohlantirish" data-once>
+    {{> csrf}}
+    <div class="field">
+      <label for="ogohlantirish_matni">Ogohlantirish matni</label>
+      <textarea id="ogohlantirish_matni" name="ogohlantirish_matni" required maxlength="1000" placeholder="Masalan: Imtihonga kechikmasdan va talabalik guvohnomasi bilan keling">{{ariza.ogohlantirish_matni}}</textarea>
+    </div>
+    <button class="btn" type="submit">Ogohlantirish yuborish</button>
+  </form>
+</section>
+{{/if}}
+
+{{#if canServis}}
+<section class="card">
+  <h2>Student servis — Qayta o'qish, to'lov va dostup</h2>
+  <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/servis" data-once>
+    {{> csrf}}
+    <div class="row">
+      <div class="field">
+        <label for="tolov_holati">To'lov holati</label>
+        <select id="tolov_holati" name="tolov_holati">
+          <option value="tolanmagan" {{sel ariza.tolov_holati 'tolanmagan'}}>To'lanmagan</option>
+          <option value="tolangan" {{sel ariza.tolov_holati 'tolangan'}}>To'langan</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="tolov_summasi">To'lov summasi (so'm)</label>
+        <input type="number" id="tolov_summasi" name="tolov_summasi" min="0" step="100" value="{{ariza.tolov_summasi}}" placeholder="Masalan: 450000">
+      </div>
+    </div>
+    <div class="field">
+      <label><input type="checkbox" name="dostup_ochilgan" value="1" {{chk ariza.dostup_ochilgan}}> Qayta o'qish uchun dostup ochish (to'lov tasdiqlangandan keyin)</label>
+    </div>
+    <div class="field">
+      <label for="student_servis_izoh">Student servis izohi</label>
+      <textarea id="student_servis_izoh" name="student_servis_izoh" maxlength="1000">{{ariza.student_servis_izoh}}</textarea>
+    </div>
+    <button class="btn-primary" type="submit">Saqlash</button>
   </form>
 </section>
 {{/if}}

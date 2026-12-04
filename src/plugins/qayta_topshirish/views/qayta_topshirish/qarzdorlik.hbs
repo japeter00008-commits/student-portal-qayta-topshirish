@@ -1,0 +1,63 @@
+<div class="head">
+  <h1>60 dan past fanlar (Qarzdorlik)</h1>
+  <a class="btn" href="/qayta_topshirish">← Ro'yxat</a>
+</div>
+
+<form class="card" method="post" action="/qayta_topshirish/qarzdorlik" data-once>
+  {{> csrf}}
+  <h2>Talabaga 60 dan past fan biriktirish</h2>
+  <div class="row">
+    <div class="field">
+      <label for="student_id">Talaba</label>
+      <select id="student_id" name="student_id" required>
+        <option value="">— talabani tanlang —</option>
+        {{#each students}}
+          <option value="{{id}}">{{familiya}} {{ism}} {{#if guruh}}({{guruh}}){{/if}}</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="fan_id">Fan</label>
+      <select id="fan_id" name="fan_id" required>
+        <option value="">— fanni tanlang —</option>
+        {{#each fanlar}}
+          <option value="{{id}}">{{nomi}} ({{semestr}}-semestr, {{kredit}} kr.)</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="joriy_baho">Joriy ball (0–59.99)</label>
+      <input type="number" id="joriy_baho" name="joriy_baho" min="0" max="59.99" step="0.01" required placeholder="48">
+    </div>
+  </div>
+  <div class="field">
+    <label for="izoh">Izoh (ixtiyoriy)</label>
+    <input type="text" id="izoh" name="izoh" maxlength="1000" placeholder="Yakuniy nazorat balli 60 dan past">
+  </div>
+  <button class="btn-primary mt" type="submit">Saqlash</button>
+</form>
+
+<div class="card flush"><div class="table-wrap">
+  <table class="stack">
+    <thead>
+      <tr>
+        <th>Talaba</th>
+        <th>Fan</th>
+        <th>Joriy ball</th>
+        <th>Holat</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each qarzdorliklar}}
+      <tr>
+        <td data-l="Talaba"><b>{{s_familiya}} {{s_ism}}</b>{{#if s_guruh}} <small class="muted">({{s_guruh}})</small>{{/if}}</td>
+        <td data-l="Fan"><b>{{fan_nomi}}</b> <small class="muted">({{semestr}}-semestr · {{kredit}} kr.)</small></td>
+        <td data-l="Ball"><b style="color:#b91c1c">{{joriy_baho}}</b></td>
+        <td data-l="Holat">{{> badge s=holat}}</td>
+      </tr>
+      {{else}}
+      <tr><td colspan="4" class="empty">Hozircha 60 dan past fanlar kiritilmagan</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div></div>

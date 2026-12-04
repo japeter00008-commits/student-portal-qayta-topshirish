@@ -1,0 +1,65 @@
+<div class="head">
+  <h1>Qayta topshirish e'loni yaratish</h1>
+  <a class="btn" href="/qayta_topshirish">← Ro'yxat</a>
+</div>
+
+<form class="card" method="post" action="/qayta_topshirish/elon" data-once>
+  {{> csrf}}
+  <div class="row">
+    <div class="field">
+      <label for="student_id">Talaba</label>
+      <select id="student_id" name="student_id" required>
+        <option value="">— talabani tanlang —</option>
+        {{#each students}}
+          <option value="{{id}}">{{familiya}} {{ism}} {{#if guruh}}({{guruh}}){{/if}}</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="fan_id">Fan (kredit bilan)</label>
+      <select id="fan_id" name="fan_id" required>
+        <option value="">— fanni tanlang —</option>
+        {{#each fanlar}}
+          <option value="{{id}}">{{nomi}} ({{semestr}}-semestr, {{kredit}} kredit)</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="teacher_id">Qabul qiluvchi o'qituvchi</label>
+      <select id="teacher_id" name="teacher_id" required>
+        <option value="">— o'qituvchini tanlang —</option>
+        {{#each teachers}}
+          <option value="{{id}}">{{familiya}} {{ism}} {{ochestva}}</option>
+        {{/each}}
+      </select>
+    </div>
+  </div>
+  <div class="row">
+    <div class="field">
+      <label for="topshirish_sanasi">Sana (kun.oy.yil)</label>
+      <input type="date" id="topshirish_sanasi" name="topshirish_sanasi" value="{{form.topshirish_sanasi}}" required>
+    </div>
+    <div class="field">
+      <label for="topshirish_vaqti">Soat</label>
+      <input type="time" id="topshirish_vaqti" name="topshirish_vaqti" required>
+    </div>
+    <div class="field">
+      <label for="topshirish_joyi">Qayerda (xona / bino)</label>
+      <input type="text" id="topshirish_joyi" name="topshirish_joyi" required maxlength="200" placeholder="Masalan: B-bino, 204-xona">
+    </div>
+    <div class="field">
+      <label for="topshirish_formati">Format</label>
+      <select id="topshirish_formati" name="topshirish_formati" required>
+        <option value="">— formatni tanlang —</option>
+        {{#each formatTurlari}}
+          <option value="{{kod}}">{{nomi}}</option>
+        {{/each}}
+      </select>
+    </div>
+  </div>
+  <div class="field">
+    <label for="dekanat_izoh">Izoh (ixtiyoriy)</label>
+    <textarea id="dekanat_izoh" name="dekanat_izoh" maxlength="2000" placeholder="Talaba uchun qo'shimcha ma'lumot"></textarea>
+  </div>
+  <button class="btn-primary mt" type="submit">E'lonni yaratish</button>
+</form>

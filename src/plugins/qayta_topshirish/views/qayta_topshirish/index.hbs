@@ -1,14 +1,52 @@
 <div class="head">
-  <div><h1>Qayta topshirish arizalari</h1><span class="muted">Jami: {{count}}</span></div>
+  <div><h1>Qayta topshirish</h1><span class="muted">Jami: {{count}}</span></div>
   <div class="actions">
     {{#if isStudent}}
       <a class="btn btn-primary" href="/qayta_topshirish/ariza-berish">+ Ariza berish</a>
     {{/if}}
     {{#if isManager}}
+      <a class="btn btn-primary" href="/qayta_topshirish/elon">+ E'lon yaratish</a>
       <a class="btn" href="/qayta_topshirish/fanlar">Fanlar katalogi</a>
+    {{/if}}
+    {{#if canAddQarzdorlik}}
+      <a class="btn" href="/qayta_topshirish/qarzdorlik">60↓ Qarzdorliklar</a>
     {{/if}}
   </div>
 </div>
+
+{{#if isStudent}}
+  {{#if qarzdorliklar.length}}
+  <section class="card">
+    <h2>60 dan past fanlar (Qarzdorlik)</h2>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead>
+          <tr>
+            <th>Fan</th>
+            <th>Semestr / Kredit</th>
+            <th>Joriy ball</th>
+            <th>Holat</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each qarzdorliklar}}
+          <tr>
+            <td data-l="Fan"><b>{{fan_nomi}}</b><br><small class="muted">{{kafedra}}</small></td>
+            <td data-l="Semestr / Kredit">{{semestr}}-semestr · {{kredit}} kredit</td>
+            <td data-l="Joriy ball"><b style="color:#b91c1c">{{joriy_baho}} / 100</b></td>
+            <td data-l="Holat">{{> badge s=holat}}</td>
+            <td class="actions">
+              <a class="btn btn-sm btn-primary" href="/qayta_topshirish/ariza-berish?fan_id={{fan_id}}">Qayta topshirish →</a>
+            </td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{/if}}
+{{/if}}
 
 <form class="card filters" method="get" action="/qayta_topshirish">
   <div class="field">
@@ -22,11 +60,19 @@
       {{#unless isTeacher}}
         <option value="yuborildi" {{sel status 'yuborildi'}}>Yuborildi</option>
       {{/unless}}
-      <option value="tasdiqlandi" {{sel status 'tasdiqlandi'}}>Tasdiqlandi</option>
+      <option value="tasdiqlandi" {{sel status 'tasdiqlandi'}}>Tasdiqlandi (E'lon)</option>
       {{#unless isTeacher}}
         <option value="rad_etildi" {{sel status 'rad_etildi'}}>Rad etildi</option>
       {{/unless}}
       <option value="yakunlandi" {{sel status 'yakunlandi'}}>Yakunlandi</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="natija">Natija (60↑ / 60↓)</label>
+    <select id="natija" name="natija">
+      <option value="">Hammasi</option>
+      <option value="otdi" {{sel natija 'otdi'}}>O'tdi (60↑)</option>
+      <option value="qayta_oqish" {{sel natija 'qayta_oqish'}}>Qayta o'qiydi (60↓)</option>
     </select>
   </div>
   <div class="field">
@@ -48,9 +94,9 @@
         <th>#</th>
         {{#unless isStudent}}<th>Talaba</th>{{/unless}}
         <th>Fan</th>
-        <th>Sabab</th>
-        <th>O'qituvchi / Sana</th>
-        <th>Ball</th>
+        <th>E'lon (Sana, soat, joy, format)</th>
+        <th>Ball / Natija</th>
+        <th>Student servis</th>
         <th>Holat</th>
         <th></th>
       </tr>
@@ -62,13 +108,39 @@
         {{#unless ../isStudent}}
           <td data-l="Talaba"><b>{{s_familiya}} {{s_ism}}</b>{{#if s_guruh}}<br><small class="muted">{{s_guruh}}</small>{{/if}}</td>
         {{/unless}}
-        <td data-l="Fan"><b>{{fan_nomi}}</b><br><small class="muted">{{semestr}}-semestr · {{kredit}} kredit · {{kafedra_nomi}}</small></td>
-        <td data-l="Sabab">{{sababTuri sabab_turi}}</td>
-        <td data-l="O'qituvchi / Sana">
-          {{#if t_familiya}}{{t_familiya}} {{t_ism}}{{else}}<span class="muted">Belgilanmagan</span>{{/if}}
-          {{#if topshirish_sanasi}}<br><small class="mono">{{sana topshirish_sanasi}}</small>{{/if}}
+        <td data-l="Fan">
+          <b>{{fan_nomi}}</b>
+          <br><small class="muted">{{semestr}}-semestr · {{kredit}} kredit · {{kafedra_nomi}}</small>
+          {{#if ogohlantirish_matni}}
+            <br><small style="color:#b45309">⚠ Nazoratchi: {{ogohlantirish_matni}}</small>
+          {{/if}}
         </td>
-        <td data-l="Ball">{{#if baho}}<b>{{baho}}</b>{{else}}<span class="muted">—</span>{{/if}}</td>
+        <td data-l="E'lon">
+          {{#if topshirish_sanasi}}
+            <b class="mono">{{sana topshirish_sanasi}}</b>{{#if topshirish_vaqti}} · <b>{{topshirish_vaqti}}</b>{{/if}}
+            {{#if topshirish_joyi}}<br><small>{{topshirish_joyi}}</small>{{/if}}
+            {{#if format_nomi}}<br><small class="muted">Format: {{format_nomi}}</small>{{/if}}
+          {{else}}
+            <span class="muted">E'lon kutilmoqda</span>
+          {{/if}}
+          {{#if t_familiya}}<br><small class="muted">{{t_familiya}} {{t_ism}}</small>{{/if}}
+        </td>
+        <td data-l="Ball / Natija">
+          {{#if baho}}
+            <b>{{baho}}</b>
+            {{#if natija_holati}}<br>{{> badge s=natija_holati}}{{/if}}
+          {{else}}
+            <span class="muted">—</span>
+          {{/if}}
+        </td>
+        <td data-l="Student servis">
+          {{#if (eq natija_holati 'qayta_oqish')}}
+            {{> badge s=tolov_holati}}
+            <br><small>{{#if dostup_ochilgan}}<b style="color:#15803d">✓ Dostup ochiq</b>{{else}}<span class="muted">Dostup yopiq</span>{{/if}}</small>
+          {{else}}
+            <span class="muted">—</span>
+          {{/if}}
+        </td>
         <td data-l="Holat">{{> badge s=status}}</td>
         <td class="actions"><a class="btn btn-sm" href="/qayta_topshirish/ariza/{{id}}">Ko'rish</a></td>
       </tr>
@@ -81,7 +153,7 @@
 {{#if (gt pages 1)}}
 <div class="pager">
   <span class="muted">{{page}} / {{pages}}</span>
-  {{#if prev}}<a class="btn btn-sm" href="{{qs '/qayta_topshirish' q=q status=status sabab=sabab page=prev}}">← Oldingi</a>{{/if}}
-  {{#if next}}<a class="btn btn-sm" href="{{qs '/qayta_topshirish' q=q status=status sabab=sabab page=next}}">Keyingi →</a>{{/if}}
+  {{#if prev}}<a class="btn btn-sm" href="{{qs '/qayta_topshirish' q=q status=status natija=natija sabab=sabab page=prev}}">← Oldingi</a>{{/if}}
+  {{#if next}}<a class="btn btn-sm" href="{{qs '/qayta_topshirish' q=q status=status natija=natija sabab=sabab page=next}}">Keyingi →</a>{{/if}}
 </div>
 {{/if}}

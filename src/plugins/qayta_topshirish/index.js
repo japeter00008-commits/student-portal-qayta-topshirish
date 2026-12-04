@@ -1,4 +1,4 @@
-// Plagin: Universitetda fanlardan qayta topshirish uchun ariza topshirish tizimi
+// Plagin: Universitetda fanlardan qayta topshirish uchun ariza, e'lon, nazoratchi va student servis tizimi
 const express = require('express');
 const db = require('../../db/pool');
 const { ah, flash, idParam, notFound, forbidden } = require('../../lib/http');
@@ -15,8 +15,18 @@ const SABAB_TURLARI = [
   { kod: 'baho_oshirish', nomi: 'Bahoni oshirish' },
   { kod: 'uzrli_sabab', nomi: 'Uzrli sabab' },
 ];
+const FORMAT_TURLARI = [
+  { kod: 'offline', nomi: 'Offline (auditoriyada)' },
+  { kod: 'online', nomi: 'Online' },
+  { kod: 'test', nomi: 'Test' },
+  { kod: 'ogzaki', nomi: "Og'zaki" },
+  { kod: 'amaliy', nomi: 'Amaliy' },
+];
 const SABAB_KODLAR = new Set(SABAB_TURLARI.map((s) => s.kod));
+const FORMAT_KODLAR = new Set(FORMAT_TURLARI.map((f) => f.kod));
 const STATUS_KODLAR = new Set(['yuborildi', 'tasdiqlandi', 'rad_etildi', 'yakunlandi']);
+const NATIJA_KODLAR = new Set(['otdi', 'qayta_oqish']);
+const FORMAT_NOMI = Object.fromEntries(FORMAT_TURLARI.map((f) => [f.kod, f.nomi]));
 
 async function getArizaById(id) {
   const { rows: [a] } = await db.query(
@@ -25,7 +35,8 @@ async function getArizaById(id) {
             b.nomi AS kafedra_nomi,
             su.ism AS s_ism, su.familiya AS s_familiya, su.ochestva AS s_ochestva, su.phone AS s_phone,
             si.guruh AS s_guruh, si.kurs AS s_kurs, g.fakultet_id AS s_fakultet_id,
-            tu.ism AS t_ism, tu.familiya AS t_familiya, tu.ochestva AS t_ochestva
+            tu.ism AS t_ism, tu.familiya AS t_familiya, tu.ochestva AS t_ochestva,
+            nu.ism AS n_ism, nu.familiya AS n_familiya
        FROM qayta_topshirish_arizalar a
        JOIN qayta_topshirish_fanlar f ON f.id = a.fan_id
        JOIN bolimlar b ON b.id = f.bolim_id
@@ -33,14 +44,16 @@ async function getArizaById(id) {
        LEFT JOIN student_info si ON si.user_id = su.id
        LEFT JOIN guruhlar g ON g.nomi = si.guruh
        LEFT JOIN users tu ON tu.id = a.teacher_id
+       LEFT JOIN users nu ON nu.id = a.ogohlantirish_kimdan
       WHERE a.id = $1`,
     [id],
   );
+  if (a && a.topshirish_formati) a.format_nomi = FORMAT_NOMI[a.topshirish_formati] || a.topshirish_formati;
   return a || null;
 }
 
 async function canViewAriza(actor, ariza, req) {
-  if (isAdmin(actor)) return true;
+  if (isAdmin(actor) || actor.role === 'nazoratchi' || actor.role === 'student_servis') return true;
   if (actor.role === 'student') return Number(ariza.student_id) === Number(actor.id);
   if (actor.role === 'dekanat') {
     const scope = await userScope(actor, req);
@@ -84,6 +97,31 @@ async function listTeachersForActor(actor, req) {
   return rows;
 }
 
+async function listStudentsForActor(actor, req) {
+  if (isAdmin(actor) || actor.role === 'teacher') {
+    const { rows } = await db.query(
+      `SELECT u.id, u.familiya, u.ism, u.ochestva, si.guruh, si.kurs
+         FROM users u
+         LEFT JOIN student_info si ON si.user_id = u.id
+        WHERE u.role = 'student' AND u.status = TRUE
+        ORDER BY u.familiya, u.ism`,
+    );
+    return rows;
+  }
+  const scope = await userScope(actor, req);
+  if (!scope.fakultetId) return [];
+  const { rows } = await db.query(
+    `SELECT u.id, u.familiya, u.ism, u.ochestva, si.guruh, si.kurs
+       FROM users u
+       JOIN student_info si ON si.user_id = u.id
+       JOIN guruhlar g ON g.nomi = si.guruh
+      WHERE u.role = 'student' AND u.status = TRUE AND g.fakultet_id = $1
+      ORDER BY u.familiya, u.ism`,
+    [scope.fakultetId],
+  );
+  return rows;
+}
+
 async function activeFanlar() {
   const { rows } = await db.query(
     `SELECT f.id, f.nomi, f.semestr, f.kredit, b.nomi AS kafedra
@@ -95,11 +133,27 @@ async function activeFanlar() {
   return rows;
 }
 
+async function studentQarzdorlik(studentId) {
+  const { rows } = await db.query(
+    `SELECT q.*, f.nomi AS fan_nomi, f.semestr, f.kredit, b.nomi AS kafedra
+       FROM qayta_topshirish_qarzdorlik q
+       JOIN qayta_topshirish_fanlar f ON f.id = q.fan_id
+       JOIN bolimlar b ON b.id = f.bolim_id
+      WHERE q.student_id = $1 AND q.holat <> 'otdi'
+      ORDER BY q.created_at DESC, q.id DESC`,
+    [studentId],
+  );
+  return rows;
+}
+
 // 1. GET /qayta_topshirish — Asosiy ro'yxat (rolga qarab filtrlanadi)
 router.get('/qayta_topshirish', ah(async (req, res) => {
   const role = req.user.role;
   const status = STATUS_KODLAR.has(req.query.status) ? req.query.status : '';
   const sabab = SABAB_KODLAR.has(req.query.sabab) ? req.query.sabab : '';
+  const natija = NATIJA_KODLAR.has(req.query.natija)
+    ? req.query.natija
+    : (role === 'student_servis' && !req.query.all ? 'qayta_oqish' : '');
   const q = String(req.query.q || '').trim();
   const size = 25;
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -119,8 +173,10 @@ router.get('/qayta_topshirish', ah(async (req, res) => {
       return res.render('qayta_topshirish/index', {
         title: 'Qayta topshirish arizalari',
         arizalar: [],
+        qarzdorliklar: [],
         status,
         sabab,
+        natija,
         q,
         count: 0,
         page: 1,
@@ -131,18 +187,21 @@ router.get('/qayta_topshirish', ah(async (req, res) => {
         isStudent: false,
         isManager: true,
         isTeacher: false,
+        isNazoratchi: false,
+        isStudentServis: false,
       });
     }
     where.push(`g.fakultet_id = ${addParam(scope.fakultetId)}`);
   } else if (role === 'teacher') {
     where.push(`a.teacher_id = ${addParam(req.user.id)}`);
     where.push("a.status IN ('tasdiqlandi', 'yakunlandi')");
-  } else if (role !== 'admin') {
+  } else if (!['admin', 'nazoratchi', 'student_servis'].includes(role)) {
     where.push('FALSE');
   }
 
   if (status) where.push(`a.status = ${addParam(status)}`);
   if (sabab) where.push(`a.sabab_turi = ${addParam(sabab)}`);
+  if (natija) where.push(`a.natija_holati = ${addParam(natija)}`);
   if (q) {
     const like = addParam(`%${q}%`);
     where.push(`(f.nomi ILIKE ${like} OR b.nomi ILIKE ${like} OR su.familiya ILIKE ${like} OR su.ism ILIKE ${like} OR si.guruh ILIKE ${like})`);
@@ -179,11 +238,19 @@ router.get('/qayta_topshirish', ah(async (req, res) => {
     params,
   );
 
+  for (const a of arizalar) {
+    if (a.topshirish_formati) a.format_nomi = FORMAT_NOMI[a.topshirish_formati] || a.topshirish_formati;
+  }
+
+  const qarzdorliklar = role === 'student' ? await studentQarzdorlik(req.user.id) : [];
+
   res.render('qayta_topshirish/index', {
-    title: 'Qayta topshirish arizalari',
+    title: 'Qayta topshirish',
     arizalar,
+    qarzdorliklar,
     status,
     sabab,
+    natija,
     q,
     count,
     page: curPage,
@@ -194,17 +261,22 @@ router.get('/qayta_topshirish', ah(async (req, res) => {
     isStudent: role === 'student',
     isManager: role === 'admin' || role === 'dekanat',
     isTeacher: role === 'teacher',
+    isNazoratchi: role === 'nazoratchi',
+    isStudentServis: role === 'student_servis',
+    canAddQarzdorlik: ['admin', 'dekanat', 'teacher'].includes(role),
   });
 }));
 
 // 2. GET /qayta_topshirish/ariza-berish — Talaba ariza to'ldirish formasi
 router.get('/qayta_topshirish/ariza-berish', requireRole('student'), ah(async (req, res) => {
-  const fanlar = await activeFanlar();
+  const [fanlar, qarzdorliklar] = await Promise.all([activeFanlar(), studentQarzdorlik(req.user.id)]);
+  const presetFanId = req.query.fan_id ? String(req.query.fan_id) : '';
   res.render('qayta_topshirish/form', {
     title: 'Qayta topshirishga ariza berish',
     fanlar,
+    qarzdorliklar,
     sababTurlari: SABAB_TURLARI,
-    form: {},
+    form: { fan_id: presetFanId, sabab_turi: presetFanId ? 'qarzdorlik' : '' },
   });
 }));
 
@@ -222,6 +294,7 @@ router.post('/qayta_topshirish/ariza-berish', requireRole('student'), ah(async (
   const again = async (errs) => res.status(400).render('qayta_topshirish/form', {
     title: 'Qayta topshirishga ariza berish',
     fanlar: await activeFanlar(),
+    qarzdorliklar: await studentQarzdorlik(req.user.id),
     sababTurlari: SABAB_TURLARI,
     form: { fan_id: req.body.fan_id, sabab_turi: sababTuri, izoh: izoh || '' },
     errors: errs,
@@ -264,7 +337,126 @@ router.post('/qayta_topshirish/ariza-berish', requireRole('student'), ah(async (
   res.redirect(`/qayta_topshirish/ariza/${created.id}`);
 }));
 
-// 4. GET /qayta_topshirish/ariza/:id — Ariza tafsilotlari kartochkasi
+// 3b. GET/POST /qayta_topshirish/qarzdorlik — 60 dan past fanlarni talaba akkauntiga kiritish
+router.get('/qayta_topshirish/qarzdorlik', requireRole('admin', 'dekanat', 'teacher'), ah(async (req, res) => {
+  const [students, fanlar] = await Promise.all([
+    listStudentsForActor(req.user, req),
+    activeFanlar(),
+  ]);
+  const { rows: qarzdorliklar } = await db.query(
+    `SELECT q.*, f.nomi AS fan_nomi, f.semestr, f.kredit,
+            su.familiya AS s_familiya, su.ism AS s_ism, si.guruh AS s_guruh
+       FROM qayta_topshirish_qarzdorlik q
+       JOIN qayta_topshirish_fanlar f ON f.id = q.fan_id
+       JOIN users su ON su.id = q.student_id
+       LEFT JOIN student_info si ON si.user_id = su.id
+      ORDER BY q.updated_at DESC, q.id DESC
+      LIMIT 100`,
+  );
+  res.render('qayta_topshirish/qarzdorlik', {
+    title: '60 dan past fanlar (qarzdorlik)',
+    students,
+    fanlar,
+    qarzdorliklar,
+    form: {},
+  });
+}));
+
+router.post('/qayta_topshirish/qarzdorlik', requireRole('admin', 'dekanat', 'teacher'), ah(async (req, res) => {
+  const studentId = Number(req.body.student_id);
+  const fanId = Number(req.body.fan_id);
+  const bahoRaw = String(req.body.joriy_baho || '').trim().replace(',', '.');
+  const joriyBaho = Number(bahoRaw);
+  const izoh = String(req.body.izoh || '').trim() || null;
+
+  if (!Number.isSafeInteger(studentId) || studentId <= 0
+    || !Number.isSafeInteger(fanId) || fanId <= 0
+    || !bahoRaw || !Number.isFinite(joriyBaho) || joriyBaho < 0 || joriyBaho >= 60) {
+    flash(req, 'err', 'Talaba, fan va 60 dan past ball (0–59.99) ni to\'g\'ri kiriting');
+    return res.redirect('/qayta_topshirish/qarzdorlik');
+  }
+
+  const rounded = Math.round(joriyBaho * 100) / 100;
+  await db.query(
+    `INSERT INTO qayta_topshirish_qarzdorlik (student_id, fan_id, joriy_baho, holat, izoh, created_by)
+     VALUES ($1, $2, $3, 'ochiq', $4, $5)
+     ON CONFLICT (student_id, fan_id) DO UPDATE
+       SET joriy_baho = EXCLUDED.joriy_baho,
+           holat = 'ochiq',
+           izoh = EXCLUDED.izoh,
+           updated_at = NOW()`,
+    [studentId, fanId, rounded, izoh, req.user.id],
+  );
+
+  await audit({
+    req,
+    amal: 'qayta_topshirish.qarzdorlik_set',
+    obyekt: 'qayta_topshirish_qarzdorlik',
+    obyektId: fanId,
+    yangi: { student_id: studentId, fan_id: fanId, joriy_baho: rounded },
+  });
+
+  flash(req, 'ok', 'Qarzdorlik fani talaba akkauntiga biriktirildi');
+  res.redirect('/qayta_topshirish/qarzdorlik');
+}));
+
+// 3c. GET/POST /qayta_topshirish/elon — Dekanat tomonidan E'lon yaratish
+router.get('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (req, res) => {
+  const [students, fanlar, teachers] = await Promise.all([
+    listStudentsForActor(req.user, req),
+    activeFanlar(),
+    listTeachersForActor(req.user, req),
+  ]);
+  res.render('qayta_topshirish/elon', {
+    title: "Qayta topshirish e'loni yaratish",
+    students,
+    fanlar,
+    teachers,
+    formatTurlari: FORMAT_TURLARI,
+    form: { topshirish_sanasi: today() },
+  });
+}));
+
+router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (req, res) => {
+  const studentId = Number(req.body.student_id);
+  const fanId = Number(req.body.fan_id);
+  const teacherId = Number(req.body.teacher_id);
+  const sana = String(req.body.topshirish_sanasi || '').trim();
+  const vaqt = String(req.body.topshirish_vaqti || '').trim();
+  const joy = String(req.body.topshirish_joyi || '').trim();
+  const format = String(req.body.topshirish_formati || '').trim();
+  const izoh = String(req.body.dekanat_izoh || '').trim() || null;
+
+  if (!Number.isSafeInteger(studentId) || studentId <= 0
+    || !Number.isSafeInteger(fanId) || fanId <= 0
+    || !Number.isSafeInteger(teacherId) || teacherId <= 0
+    || !isYmd(sana) || !vaqt || !joy || !FORMAT_KODLAR.has(format)) {
+    flash(req, 'err', "E'lon uchun barcha maydonlarni (talaba, fan, o'qituvchi, sana, soat, qayerda, format) to'ldiring");
+    return res.redirect('/qayta_topshirish/elon');
+  }
+
+  const { rows: [created] } = await db.query(
+    `INSERT INTO qayta_topshirish_arizalar
+       (student_id, fan_id, teacher_id, sabab_turi, status, topshirish_sanasi,
+        topshirish_vaqti, topshirish_joyi, topshirish_formati, elon_yaratildi, dekanat_izoh)
+     VALUES ($1, $2, $3, 'qarzdorlik', 'tasdiqlandi', $4, $5, $6, $7, TRUE, $8)
+     RETURNING id`,
+    [studentId, fanId, teacherId, sana, vaqt, joy, format, izoh],
+  );
+
+  await audit({
+    req,
+    amal: 'qayta_topshirish.elon_create',
+    obyekt: 'qayta_topshirish_arizalar',
+    obyektId: created.id,
+    yangi: { student_id: studentId, fan_id: fanId, sana, vaqt, joy, format },
+  });
+
+  flash(req, 'ok', "E'lon yaratildi va talaba akkauntiga yuborildi");
+  res.redirect(`/qayta_topshirish/ariza/${created.id}`);
+}));
+
+// 4. GET /qayta_topshirish/ariza/:id — Ariza / E'lon tafsilotlari kartochkasi
 router.get('/qayta_topshirish/ariza/:id', ah(async (req, res) => {
   const id = idParam(req.params.id);
   const ariza = await getArizaById(id);
@@ -278,6 +470,9 @@ router.get('/qayta_topshirish/ariza/:id', ah(async (req, res) => {
   const canCancel = req.user.role === 'student'
     && Number(ariza.student_id) === Number(req.user.id)
     && ariza.status === 'yuborildi';
+  const canWarn = ['nazoratchi', 'dekanat', 'admin'].includes(req.user.role);
+  const canServis = ['student_servis', 'admin', 'dekanat'].includes(req.user.role)
+    && ariza.natija_holati === 'qayta_oqish';
 
   const teachers = canManage ? await listTeachersForActor(req.user, req) : [];
   const topshirishSanasiVal = ariza.topshirish_sanasi
@@ -290,15 +485,18 @@ router.get('/qayta_topshirish/ariza/:id', ah(async (req, res) => {
     title: `Ariza #${ariza.id}`,
     ariza,
     topshirishSanasiVal,
+    formatTurlari: FORMAT_TURLARI,
     canManage,
     canGrade,
     canCancel,
+    canWarn,
+    canServis,
     teachers,
     isStudent: req.user.role === 'student',
   });
 }));
 
-// 5. POST /qayta_topshirish/ariza/:id/status — Dekanat/Admin tasdiqlash yoki rad etish
+// 5. POST /qayta_topshirish/ariza/:id/status — Dekanat/Admin tasdiqlash (e'lon bilan) yoki rad etish
 router.post('/qayta_topshirish/ariza/:id/status', requireRole('dekanat', 'admin'), ah(async (req, res) => {
   const id = idParam(req.params.id);
   const ariza = await getArizaById(id);
@@ -314,6 +512,9 @@ router.post('/qayta_topshirish/ariza/:id/status', requireRole('dekanat', 'admin'
   const dekanatIzoh = String(req.body.dekanat_izoh || '').trim() || null;
   const teacherIdRaw = req.body.teacher_id ? Number(req.body.teacher_id) : null;
   const sana = String(req.body.topshirish_sanasi || '').trim() || null;
+  const vaqt = String(req.body.topshirish_vaqti || '').trim() || null;
+  const joy = String(req.body.topshirish_joyi || '').trim() || null;
+  const formatRaw = String(req.body.topshirish_formati || '').trim() || null;
 
   if (!['tasdiqlandi', 'rad_etildi'].includes(newStatus)) {
     flash(req, 'err', 'Noto\'g\'ri holat tanlandi');
@@ -327,6 +528,10 @@ router.post('/qayta_topshirish/ariza/:id/status', requireRole('dekanat', 'admin'
 
   let teacherId = null;
   let topshirishSanasi = null;
+  let topshirishVaqti = null;
+  let topshirishJoyi = null;
+  let topshirishFormati = null;
+  let elonYaratildi = false;
 
   if (newStatus === 'tasdiqlandi') {
     if (!Number.isSafeInteger(teacherIdRaw) || teacherIdRaw <= 0) {
@@ -358,8 +563,16 @@ router.post('/qayta_topshirish/ariza/:id/status', requireRole('dekanat', 'admin'
       flash(req, 'err', 'Qayta topshirish sanasini to\'g\'ri kiriting');
       return res.redirect(`/qayta_topshirish/ariza/${id}`);
     }
+    if (formatRaw && !FORMAT_KODLAR.has(formatRaw)) {
+      flash(req, 'err', 'Noto\'g\'ri format tanlandi');
+      return res.redirect(`/qayta_topshirish/ariza/${id}`);
+    }
     teacherId = teacherIdRaw;
     topshirishSanasi = sana;
+    topshirishVaqti = vaqt;
+    topshirishJoyi = joy;
+    topshirishFormati = formatRaw;
+    elonYaratildi = true;
   } else if (!dekanatIzoh) {
     flash(req, 'err', 'Rad etish sababini ko\'rsatish majburiy');
     return res.redirect(`/qayta_topshirish/ariza/${id}`);
@@ -370,10 +583,14 @@ router.post('/qayta_topshirish/ariza/:id/status', requireRole('dekanat', 'admin'
         SET status = $1,
             teacher_id = $2,
             topshirish_sanasi = $3,
-            dekanat_izoh = $4,
+            topshirish_vaqti = $4,
+            topshirish_joyi = $5,
+            topshirish_formati = $6,
+            elon_yaratildi = $7,
+            dekanat_izoh = $8,
             updated_at = NOW()
-      WHERE id = $5`,
-    [newStatus, teacherId, topshirishSanasi, dekanatIzoh, id],
+      WHERE id = $9`,
+    [newStatus, teacherId, topshirishSanasi, topshirishVaqti, topshirishJoyi, topshirishFormati, elonYaratildi, dekanatIzoh, id],
   );
 
   await audit({
@@ -381,25 +598,15 @@ router.post('/qayta_topshirish/ariza/:id/status', requireRole('dekanat', 'admin'
     amal: 'qayta_topshirish.status_update',
     obyekt: 'qayta_topshirish_arizalar',
     obyektId: id,
-    eski: {
-      status: ariza.status,
-      teacher_id: ariza.teacher_id,
-      topshirish_sanasi: ariza.topshirish_sanasi,
-      dekanat_izoh: ariza.dekanat_izoh,
-    },
-    yangi: {
-      status: newStatus,
-      teacher_id: teacherId,
-      topshirish_sanasi: topshirishSanasi,
-      dekanat_izoh: dekanatIzoh,
-    },
+    eski: { status: ariza.status, teacher_id: ariza.teacher_id, topshirish_sanasi: ariza.topshirish_sanasi },
+    yangi: { status: newStatus, teacher_id: teacherId, topshirish_sanasi: topshirishSanasi, vaqt: topshirishVaqti, joy: topshirishJoyi, format: topshirishFormati },
   });
 
-  flash(req, 'ok', newStatus === 'tasdiqlandi' ? 'Ariza tasdiqlandi' : 'Ariza rad etildi');
+  flash(req, 'ok', newStatus === 'tasdiqlandi' ? "Ariza tasdiqlandi va e'lon chiqarildi" : 'Ariza rad etildi');
   res.redirect(`/qayta_topshirish/ariza/${id}`);
 }));
 
-// 6. POST /qayta_topshirish/ariza/:id/baho — O'qituvchi baho va xulosa kiritishi
+// 6. POST /qayta_topshirish/ariza/:id/baho — O'qituvchi baho va xulosa kiritishi (60↑ o'tdi / <60 qayta o'qish)
 router.post('/qayta_topshirish/ariza/:id/baho', requireRole('teacher'), ah(async (req, res) => {
   const id = idParam(req.params.id);
   const ariza = await getArizaById(id);
@@ -425,15 +632,24 @@ router.post('/qayta_topshirish/ariza/:id/baho', requireRole('teacher'), ah(async
   }
 
   const roundedBaho = Math.round(baho * 100) / 100;
+  const natijaHolati = roundedBaho >= 60 ? 'otdi' : 'qayta_oqish';
 
   await db.query(
     `UPDATE qayta_topshirish_arizalar
         SET baho = $1,
-            oqituvchi_xulosasi = $2,
+            natija_holati = $2,
+            oqituvchi_xulosasi = $3,
             status = 'yakunlandi',
             updated_at = NOW()
-      WHERE id = $3`,
-    [roundedBaho, xulosa, id],
+      WHERE id = $4`,
+    [roundedBaho, natijaHolati, xulosa, id],
+  );
+
+  await db.query(
+    `UPDATE qayta_topshirish_qarzdorlik
+        SET holat = $1, updated_at = NOW()
+      WHERE student_id = $2 AND fan_id = $3`,
+    [natijaHolati, ariza.student_id, ariza.fan_id],
   );
 
   await audit({
@@ -442,10 +658,98 @@ router.post('/qayta_topshirish/ariza/:id/baho', requireRole('teacher'), ah(async
     obyekt: 'qayta_topshirish_arizalar',
     obyektId: id,
     eski: { status: ariza.status, baho: ariza.baho },
-    yangi: { status: 'yakunlandi', baho: roundedBaho, oqituvchi_xulosasi: xulosa },
+    yangi: { status: 'yakunlandi', baho: roundedBaho, natija_holati: natijaHolati, oqituvchi_xulosasi: xulosa },
   });
 
-  flash(req, 'ok', 'Qayta topshirish natijasi saqlandi va ariza yakunlandi');
+  flash(req, 'ok', natijaHolati === 'otdi'
+    ? "Natija saqlandi: Talaba 60+ ball bilan o'tdi"
+    : "Natija saqlandi: 60 dan past — Qayta o'qishga (Student servis) yuborildi");
+  res.redirect(`/qayta_topshirish/ariza/${id}`);
+}));
+
+// 6a. POST /qayta_topshirish/ariza/:id/ogohlantirish — Nazoratchi ogohlantirish yuborishi
+router.post('/qayta_topshirish/ariza/:id/ogohlantirish', requireRole('nazoratchi', 'dekanat', 'admin'), ah(async (req, res) => {
+  const id = idParam(req.params.id);
+  const ariza = await getArizaById(id);
+  if (!ariza) throw notFound('Ariza topilmadi');
+
+  const matn = String(req.body.ogohlantirish_matni || '').trim();
+  if (!matn || matn.length > 1000) {
+    flash(req, 'err', 'Ogohlantirish matnini kiriting (maks. 1000 belgi)');
+    return res.redirect(`/qayta_topshirish/ariza/${id}`);
+  }
+
+  await db.query(
+    `UPDATE qayta_topshirish_arizalar
+        SET ogohlantirish_matni = $1,
+            ogohlantirish_vaqti = NOW(),
+            ogohlantirish_kimdan = $2,
+            updated_at = NOW()
+      WHERE id = $3`,
+    [matn, req.user.id, id],
+  );
+
+  await audit({
+    req,
+    amal: 'qayta_topshirish.ogohlantirish',
+    obyekt: 'qayta_topshirish_arizalar',
+    obyektId: id,
+    yangi: { ogohlantirish_matni: matn },
+  });
+
+  flash(req, 'ok', 'Ogohlantirish saqlandi va talabaga ko\'rsatildi');
+  res.redirect(`/qayta_topshirish/ariza/${id}`);
+}));
+
+// 6c. POST /qayta_topshirish/ariza/:id/servis — Student servis (Qayta o'qish, to'lov, dostup ochish)
+router.post('/qayta_topshirish/ariza/:id/servis', requireRole('student_servis', 'admin', 'dekanat'), ah(async (req, res) => {
+  const id = idParam(req.params.id);
+  const ariza = await getArizaById(id);
+  if (!ariza) throw notFound('Ariza topilmadi');
+
+  if (ariza.natija_holati !== 'qayta_oqish') {
+    flash(req, 'err', "Faqat 60 dan past ball olgan (Qayta o'qish) arizalar uchun Student servis amali bajariladi");
+    return res.redirect(`/qayta_topshirish/ariza/${id}`);
+  }
+
+  const tolovHolati = req.body.tolov_holati === 'tolangan' ? 'tolangan' : 'tolanmagan';
+  const summaRaw = String(req.body.tolov_summasi || '').trim();
+  const tolovSummasi = summaRaw ? Number(summaRaw) : null;
+  const dostupOchish = req.body.dostup_ochilgan === '1' || req.body.dostup_ochilgan === 'true' || req.body.dostup_ochilgan === 'on';
+  const servisIzoh = String(req.body.student_servis_izoh || '').trim() || null;
+
+  if (tolovSummasi !== null && (!Number.isFinite(tolovSummasi) || tolovSummasi < 0)) {
+    flash(req, 'err', "To'lov summasini to'g'ri kiriting");
+    return res.redirect(`/qayta_topshirish/ariza/${id}`);
+  }
+  if (dostupOchish && tolovHolati !== 'tolangan') {
+    flash(req, 'err', "Dostup ochish uchun avval to'lov holatini 'To'langan' qilib tasdiqlang");
+    return res.redirect(`/qayta_topshirish/ariza/${id}`);
+  }
+
+  await db.query(
+    `UPDATE qayta_topshirish_arizalar
+        SET tolov_holati = $1,
+            tolov_summasi = $2,
+            dostup_ochilgan = $3,
+            dostup_ochilgan_vaqt = CASE WHEN $3 THEN COALESCE(dostup_ochilgan_vaqt, NOW()) ELSE NULL END,
+            student_servis_izoh = $4,
+            updated_at = NOW()
+      WHERE id = $5`,
+    [tolovHolati, tolovSummasi, dostupOchish, servisIzoh, id],
+  );
+
+  await audit({
+    req,
+    amal: 'qayta_topshirish.student_servis',
+    obyekt: 'qayta_topshirish_arizalar',
+    obyektId: id,
+    yangi: { tolov_holati: tolovHolati, tolov_summasi: tolovSummasi, dostup_ochilgan: dostupOchish },
+  });
+
+  flash(req, 'ok', dostupOchish
+    ? "To'lov tasdiqlandi va Qayta o'qish uchun dostup ochildi"
+    : "Student servis ma'lumotlari saqlandi");
   res.redirect(`/qayta_topshirish/ariza/${id}`);
 }));
 
@@ -591,7 +895,7 @@ const nav = [
   {
     href: '/qayta_topshirish',
     label: 'Qayta topshirish',
-    roles: ['student', 'dekanat', 'admin', 'teacher'],
+    roles: ['student', 'dekanat', 'admin', 'teacher', 'nazoratchi', 'student_servis'],
   },
 ];
 

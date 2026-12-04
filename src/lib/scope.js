@@ -1,8 +1,8 @@
 // Ruxsat doirasi (4.1): "o'z fakulteti" = asosiy bo'limdan yuqoridagi fakultet va uning avlodlari
 const db = require('../db/pool');
 
-const STAFF_ROLES = ['dekanat', 'teacher', 'tyutor', 'xodim'];  // qabul qiluvchilar
-const ALL_ROLES = ['admin', 'dekanat', 'teacher', 'tyutor', 'xodim', 'student'];
+const STAFF_ROLES = ['dekanat', 'teacher', 'tyutor', 'xodim', 'nazoratchi', 'student_servis'];  // qabul qiluvchilar
+const ALL_ROLES = ['admin', 'dekanat', 'teacher', 'tyutor', 'xodim', 'nazoratchi', 'student_servis', 'student'];
 
 /** Bo'lim (yoki unga ota bo'lgan) fakultet ID si */
 async function fakultetOfBolim(bolimId, q = db) {

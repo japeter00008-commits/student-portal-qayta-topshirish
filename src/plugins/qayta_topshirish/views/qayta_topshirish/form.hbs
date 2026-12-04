@@ -3,6 +3,17 @@
   <a class="btn" href="/qayta_topshirish">← Arizalarim</a>
 </div>
 
+{{#if qarzdorliklar.length}}
+<section class="card">
+  <h2>Sizning 60 dan past fanlaringiz</h2>
+  <ul>
+    {{#each qarzdorliklar}}
+      <li><b>{{fan_nomi}}</b> ({{semestr}}-semestr, {{kredit}} kr.) — joriy ball: <b style="color:#b91c1c">{{joriy_baho}}</b></li>
+    {{/each}}
+  </ul>
+</section>
+{{/if}}
+
 {{#if fanlar.length}}
 <form class="card" method="post" action="/qayta_topshirish/ariza-berish" data-once>
   {{> csrf}}

@@ -22,14 +22,14 @@ const requireRole = (...roles) => (req, res, next) => {
 async function canManageUser(actor, target, req) {
   if (isAdmin(actor)) return true;
   if (actor.role !== 'dekanat') return false;
-  if (!['student', 'teacher', 'tyutor', 'xodim'].includes(target.role)) return false;
+  if (!['student', 'teacher', 'tyutor', 'xodim', 'nazoratchi', 'student_servis'].includes(target.role)) return false;
   return userInScope(target, await userScope(actor, req));
 }
 
 /** Qaysi rollarni bera oladi */
 function assignableRoles(actor) {
-  if (isAdmin(actor)) return ['admin', 'dekanat', 'teacher', 'tyutor', 'xodim', 'student'];
-  if (actor.role === 'dekanat') return ['teacher', 'tyutor', 'xodim', 'student'];
+  if (isAdmin(actor)) return ['admin', 'dekanat', 'teacher', 'tyutor', 'xodim', 'nazoratchi', 'student_servis', 'student'];
+  if (actor.role === 'dekanat') return ['teacher', 'tyutor', 'xodim', 'nazoratchi', 'student_servis', 'student'];
   return [];
 }
 
