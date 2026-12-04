@@ -122,6 +122,14 @@ async function listStudentsForActor(actor, req) {
   return rows;
 }
 
+async function listGuruhlarForActor(actor, req) {
+  if (actor.role === 'dekanat') return opts.managedGuruhlar(actor, req);
+  const { rows } = await db.query(
+    'SELECT g.*, b.nomi AS fakultet FROM guruhlar g JOIN bolimlar b ON b.id = g.fakultet_id ORDER BY g.nomi',
+  );
+  return rows;
+}
+
 async function activeFanlar() {
   const { rows } = await db.query(
     `SELECT f.id, f.nomi, f.semestr, f.kredit, b.nomi AS kafedra
@@ -484,15 +492,17 @@ router.post('/qayta_topshirish/qarzdorlik', requireRole('admin', 'dekanat', 'tea
   res.redirect('/qayta_topshirish/qarzdorlik');
 }));
 
-// 3c. GET/POST /qayta_topshirish/elon — Dekanat tomonidan E'lon yaratish
+// 3c. GET/POST /qayta_topshirish/elon — Dekanat tomonidan E'lon yaratish (guruh yoki alohida talaba)
 router.get('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (req, res) => {
-  const [students, fanlar, teachers] = await Promise.all([
+  const [guruhlar, students, fanlar, teachers] = await Promise.all([
+    listGuruhlarForActor(req.user, req),
     listStudentsForActor(req.user, req),
     activeFanlar(),
     listTeachersForActor(req.user, req),
   ]);
   res.render('qayta_topshirish/elon', {
     title: "Qayta topshirish e'loni yaratish",
+    guruhlar,
     students,
     fanlar,
     teachers,
@@ -502,7 +512,8 @@ router.get('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (
 }));
 
 router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (req, res) => {
-  const studentId = Number(req.body.student_id);
+  const guruh = String(req.body.guruh || '').trim() || null;
+  const studentId = req.body.student_id ? Number(req.body.student_id) : null;
   const fanId = Number(req.body.fan_id);
   const teacherId = Number(req.body.teacher_id);
   const sana = String(req.body.topshirish_sanasi || '').trim();
@@ -511,19 +522,15 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
   const format = String(req.body.topshirish_formati || '').trim();
   const izoh = String(req.body.dekanat_izoh || '').trim() || null;
 
-  if (!Number.isSafeInteger(studentId) || studentId <= 0
+  const hasStudent = Number.isSafeInteger(studentId) && studentId > 0;
+  if ((!guruh && !hasStudent)
     || !Number.isSafeInteger(fanId) || fanId <= 0
     || !Number.isSafeInteger(teacherId) || teacherId <= 0
     || !isYmd(sana) || !vaqt || !joy || !FORMAT_KODLAR.has(format)) {
-    flash(req, 'err', "E'lon uchun barcha maydonlarni (talaba, fan, o'qituvchi, sana, soat, qayerda, format) to'ldiring");
+    flash(req, 'err', "Guruh yoki talaba hamda fan, o'qituvchi, sana, soat, qayerda, format maydonlarini to'ldiring");
     return res.redirect('/qayta_topshirish/elon');
   }
 
-  const stCheck = await studentAllowed(req.user, studentId, req);
-  if (!stCheck.ok) {
-    flash(req, 'err', stCheck.msg);
-    return res.redirect('/qayta_topshirish/elon');
-  }
   const tCheck = await teacherAllowed(req.user, teacherId, req);
   if (!tCheck.ok) {
     flash(req, 'err', tCheck.msg);
@@ -532,6 +539,51 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
   const { rows: [fan] } = await db.query("SELECT id FROM qayta_topshirish_fanlar WHERE id = $1 AND status = 'faol'", [fanId]);
   if (!fan) {
     flash(req, 'err', 'Tanlangan fan topilmadi yoki nofaol');
+    return res.redirect('/qayta_topshirish/elon');
+  }
+
+  if (guruh) {
+    const { rows: [g] } = await db.query('SELECT nomi, fakultet_id FROM guruhlar WHERE nomi = $1', [guruh]);
+    if (!g) {
+      flash(req, 'err', 'Tanlangan guruh topilmadi');
+      return res.redirect('/qayta_topshirish/elon');
+    }
+    if (req.user.role === 'dekanat') {
+      const scope = await userScope(req.user, req);
+      if (!scope.fakultetId || Number(g.fakultet_id) !== Number(scope.fakultetId)) {
+        flash(req, 'err', 'Tanlangan guruh sizning fakultetingizga tegishli emas');
+        return res.redirect('/qayta_topshirish/elon');
+      }
+    }
+    const { rows: inserted } = await db.query(
+      `INSERT INTO qayta_topshirish_arizalar
+         (student_id, fan_id, teacher_id, sabab_turi, status, topshirish_sanasi,
+          topshirish_vaqti, topshirish_joyi, topshirish_formati, elon_yaratildi, dekanat_izoh)
+       SELECT u.id, $2, $3, 'qarzdorlik', 'tasdiqlandi', $4, $5, $6, $7, TRUE, $8
+         FROM users u
+         JOIN student_info si ON si.user_id = u.id
+        WHERE u.role = 'student' AND u.status = TRUE AND si.guruh = $1
+       RETURNING id`,
+      [guruh, fanId, teacherId, sana, vaqt, joy, format, izoh],
+    );
+    if (!inserted.length) {
+      flash(req, 'err', `${guruh} guruhida faol talabalar topilmadi`);
+      return res.redirect('/qayta_topshirish/elon');
+    }
+    await audit({
+      req,
+      amal: 'qayta_topshirish.elon_group_create',
+      obyekt: 'qayta_topshirish_arizalar',
+      obyektId: inserted[0].id,
+      yangi: { guruh, count: inserted.length, fan_id: fanId, sana, vaqt, joy, format },
+    });
+    flash(req, 'ok', `${guruh} guruhidagi ${inserted.length} ta talaba uchun e'lon yaratildi`);
+    return res.redirect('/qayta_topshirish');
+  }
+
+  const stCheck = await studentAllowed(req.user, studentId, req);
+  if (!stCheck.ok) {
+    flash(req, 'err', stCheck.msg);
     return res.redirect('/qayta_topshirish/elon');
   }
 
@@ -559,9 +611,7 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
 // 3d. GET/POST /qayta_topshirish/ogohlantirishlar — Guruh yoki alohida talabaga ogohlantirish yuborish
 router.get('/qayta_topshirish/ogohlantirishlar', requireRole('nazoratchi', 'dekanat', 'admin'), ah(async (req, res) => {
   const [guruhlar, students, fanlar] = await Promise.all([
-    req.user.role === 'dekanat'
-      ? opts.managedGuruhlar(req.user, req)
-      : db.query('SELECT g.*, b.nomi AS fakultet FROM guruhlar g JOIN bolimlar b ON b.id = g.fakultet_id ORDER BY g.nomi').then((r) => r.rows),
+    listGuruhlarForActor(req.user, req),
     listStudentsForActor(req.user, req),
     activeFanlar(),
   ]);

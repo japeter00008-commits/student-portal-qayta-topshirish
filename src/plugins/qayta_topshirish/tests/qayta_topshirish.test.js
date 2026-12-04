@@ -182,4 +182,17 @@ test('Doskadagi jarayon: 60↓ qarzdorlik -> E\'lon -> <60 Qayta o\'qish -> Nazo
   assert.match(r.text, /AT-21-01 guruhi uchun ertaga/);
   assert.match(r.text, /Shaxsiy ogohlantirish/);
   assert.match(r.text, /class="nav-badge"/);
+
+  // 7. Butun guruhga e'lon yaratish
+  r = await dekan.form('/qayta_topshirish/elon', {
+    guruh: 'AT-21-01',
+    fan_id: fan.id,
+    teacher_id: teacherId,
+    topshirish_sanasi: '2026-12-22',
+    topshirish_vaqti: '15:00',
+    topshirish_joyi: '305-xona',
+    topshirish_formati: 'test',
+  });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, '/qayta_topshirish');
 });
