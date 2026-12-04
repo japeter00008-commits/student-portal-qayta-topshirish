@@ -11,10 +11,29 @@
     {{#if canAddQarzdorlik}}
       <a class="btn" href="/qayta_topshirish/qarzdorlik">60↓ Qarzdorliklar</a>
     {{/if}}
+    {{#if canWarn}}
+      <a class="btn" href="/qayta_topshirish/ogohlantirishlar">⚠ Ogohlantirishlar</a>
+    {{/if}}
   </div>
 </div>
 
 {{#if isStudent}}
+  {{#if ogohlantirishlar.length}}
+  <section class="card" style="border-left:4px solid #d97706">
+    <h2>⚠ Sizga va guruhingizga kelgan ogohlantirishlar</h2>
+    <ul>
+      {{#each ogohlantirishlar}}
+        <li>
+          <b>{{#if student_id}}Shaxsan sizga{{else}}{{guruh}} guruhiga{{/if}}</b>
+          {{#if fan_nomi}} ({{fan_nomi}}){{/if}}:
+          {{matn}}
+          <small class="muted"> — {{#if c_familiya}}{{c_familiya}} {{c_ism}}, {{/if}}{{sana created_at}}</small>
+        </li>
+      {{/each}}
+    </ul>
+  </section>
+  {{/if}}
+
   {{#if qarzdorliklar.length}}
   <section class="card">
     <h2>60 dan past fanlar (Qarzdorlik)</h2>

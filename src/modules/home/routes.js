@@ -13,6 +13,7 @@ router.get('/', (req, res) => {
   if (r === 'student') return res.redirect('/talaba');
   if (r === 'admin' || r === 'dekanat') return res.redirect('/panel');
   if (r === 'tyutor') return res.redirect('/tyutor');
+  if (r === 'nazoratchi' || r === 'student_servis') return res.redirect('/qayta_topshirish');
   return res.redirect('/xodim/bugun');
 });
 

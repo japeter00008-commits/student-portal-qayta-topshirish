@@ -4,7 +4,7 @@ const { z } = require('zod');
 const db = require('../../db/pool');
 const { AppError, forbidden, notFound } = require('../../lib/http');
 const { audit } = require('../../lib/audit');
-const { STAFF_ROLES, userScope } = require('../../lib/scope');
+const { STAFF_ROLES, ALL_ROLES, userScope } = require('../../lib/scope');
 const rbac = require('../../middleware/rbac');
 const { today } = require('../../lib/time');
 const { notify } = require('../navbat/notify');
@@ -28,7 +28,7 @@ const userSchema = z.object({
   ochestva: optStr(100),
   login: str(100).min(3, 'Login kamida 3 belgi').regex(/^[A-Za-z0-9._@-]+$/, 'Login faqat lotin harflari, raqam va . _ - @'),
   parol: z.string().max(72, 'Parol juda uzun').optional().default(''),
-  role: z.enum(['admin', 'dekanat', 'teacher', 'tyutor', 'xodim', 'student'], { message: 'Rol noto\'g\'ri' }),
+  role: z.enum(ALL_ROLES, { message: 'Rol noto\'g\'ri' }),
   phone: z.string().optional().default(''),
   guruh: optStr(30),
   kurs: z.union([z.literal(''), z.coerce.number().int().min(1, 'Kurs 1–6').max(6, 'Kurs 1–6')]).optional().transform((v) => (v === '' || v === undefined ? null : v)),

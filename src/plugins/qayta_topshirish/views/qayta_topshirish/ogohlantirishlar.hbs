@@ -1,0 +1,72 @@
+<div class="head">
+  <h1>Guruh va talabalarga ogohlantirish</h1>
+  <a class="btn" href="/qayta_topshirish">← Ro'yxat</a>
+</div>
+
+<form class="card" method="post" action="/qayta_topshirish/ogohlantirishlar" data-once>
+  {{> csrf}}
+  <h2>Yangi ogohlantirish yuborish</h2>
+  <p class="muted">Butun guruhga yuborish uchun <b>Guruh</b>ni tanlang yoki faqat bitta o'quvchiga yuborish uchun <b>Alohida talaba</b>ni tanlang.</p>
+  <div class="row">
+    <div class="field">
+      <label for="guruh">Guruh (ixtiyoriy)</label>
+      <select id="guruh" name="guruh">
+        <option value="">— guruhni tanlang —</option>
+        {{#each guruhlar}}
+          <option value="{{nomi}}">{{nomi}} ({{fakultet}})</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="student_id">Alohida talaba (ixtiyoriy)</label>
+      <select id="student_id" name="student_id">
+        <option value="">— talabani tanlang —</option>
+        {{#each students}}
+          <option value="{{id}}">{{familiya}} {{ism}} {{#if guruh}}({{guruh}}){{/if}}</option>
+        {{/each}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="fan_id">Fan (ixtiyoriy)</label>
+      <select id="fan_id" name="fan_id">
+        <option value="">— umumiysi —</option>
+        {{#each fanlar}}
+          <option value="{{id}}">{{nomi}} ({{semestr}}-semestr)</option>
+        {{/each}}
+      </select>
+    </div>
+  </div>
+  <div class="field">
+    <label for="matn">Ogohlantirish matni</label>
+    <textarea id="matn" name="matn" required maxlength="1000" placeholder="Masalan: Ertaga soat 10:00 da 204-xonada qayta topshirish bo'ladi, kechikmang!"></textarea>
+  </div>
+  <button class="btn-primary mt" type="submit">Ogohlantirishni yuborish</button>
+</form>
+
+<div class="card flush"><div class="table-wrap">
+  <table class="stack">
+    <thead>
+      <tr>
+        <th>Kimga (Guruh / Talaba)</th>
+        <th>Fan</th>
+        <th>Ogohlantirish matni</th>
+        <th>Kimdan / Sana</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each ogohlantirishlar}}
+      <tr>
+        <td data-l="Kimga">
+          {{#if student_id}}<b>{{s_familiya}} {{s_ism}}</b>{{#if s_guruh}} <small class="muted">({{s_guruh}})</small>{{/if}}{{/if}}
+          {{#if guruh}}{{#if student_id}}<br>{{/if}}<span class="badge b-tasdiqlandi">{{guruh}} guruhi</span>{{/if}}
+        </td>
+        <td data-l="Fan">{{#if fan_nomi}}{{fan_nomi}}{{else}}<span class="muted">Umumiy</span>{{/if}}</td>
+        <td data-l="Matn">{{matn}}</td>
+        <td data-l="Kimdan">{{c_familiya}} {{c_ism}}<br><small class="mono">{{sana created_at}}</small></td>
+      </tr>
+      {{else}}
+      <tr><td colspan="4" class="empty">Hozircha ogohlantirishlar yuborilmagan</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div></div>

@@ -2,7 +2,7 @@
 const express = require('express');
 const { ah, flash, idParam, notFound, forbidden, safeBack } = require('../../lib/http');
 const { requireRole, canManageUser, assignableRoles } = require('../../middleware/rbac');
-const { STAFF_ROLES } = require('../../lib/scope');
+const { STAFF_ROLES, ALL_ROLES } = require('../../lib/scope');
 const opts = require('../../lib/options');
 const svc = require('./service');
 
@@ -30,7 +30,7 @@ router.get('/admin/users', ah(async (req, res) => {
   const o = await formOptions(req);
   res.render('users/list', {
     title: 'Foydalanuvchilar', f, ...result, ...o,
-    allRoles: req.user.role === 'admin' ? ['admin', 'dekanat', 'teacher', 'tyutor', 'xodim', 'student'] : ['dekanat', 'teacher', 'tyutor', 'xodim', 'student'],
+    allRoles: req.user.role === 'admin' ? ALL_ROLES : ALL_ROLES.filter((r) => r !== 'admin'),
     prev: result.page > 1 ? result.page - 1 : null,
     next: result.page < result.pages ? result.page + 1 : null,
   });

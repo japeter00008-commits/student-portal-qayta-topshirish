@@ -162,4 +162,23 @@ test('Doskadagi jarayon: 60↓ qarzdorlik -> E\'lon -> <60 Qayta o\'qish -> Nazo
   assert.equal(row.tolov_holati, 'tolangan');
   assert.equal(row.dostup_ochilgan, true);
   assert.equal(row.ogohlantirish_matni, 'Kechikmasdan keling');
+
+  // 6. Guruhga va alohida o'quvchiga alohida ogohlantirish yuborish
+  r = await dekan.form('/qayta_topshirish/ogohlantirishlar', {
+    guruh: 'AT-21-01',
+    matn: 'AT-21-01 guruhi uchun ertaga 10:00 da qayta topshirish',
+  });
+  assert.equal(r.status, 302);
+
+  r = await dekan.form('/qayta_topshirish/ogohlantirishlar', {
+    student_id: talaba1Id,
+    matn: 'Shaxsiy ogohlantirish: guvohnoma olib keling',
+  });
+  assert.equal(r.status, 302);
+
+  const talaba1 = await login(app, 'talaba1');
+  r = await talaba1.get('/qayta_topshirish');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /AT-21-01 guruhi uchun ertaga/);
+  assert.match(r.text, /Shaxsiy ogohlantirish/);
 });

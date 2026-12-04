@@ -146,6 +146,59 @@ async function studentQarzdorlik(studentId) {
   return rows;
 }
 
+async function studentOgohlantirishlar(studentId) {
+  const { rows } = await db.query(
+    `SELECT o.*, f.nomi AS fan_nomi, cu.familiya AS c_familiya, cu.ism AS c_ism
+       FROM qayta_topshirish_ogohlantirishlar o
+       LEFT JOIN qayta_topshirish_fanlar f ON f.id = o.fan_id
+       LEFT JOIN users cu ON cu.id = o.created_by
+       LEFT JOIN student_info si ON si.user_id = $1
+      WHERE o.student_id = $1 OR (o.guruh IS NOT NULL AND o.guruh = si.guruh)
+      ORDER BY o.created_at DESC, o.id DESC
+      LIMIT 30`,
+    [studentId],
+  );
+  return rows;
+}
+
+async function studentAllowed(actor, studentId, req) {
+  const { rows: [s] } = await db.query(
+    `SELECT u.id, g.fakultet_id
+       FROM users u
+       LEFT JOIN student_info si ON si.user_id = u.id
+       LEFT JOIN guruhlar g ON g.nomi = si.guruh
+      WHERE u.id = $1 AND u.role = 'student' AND u.status = TRUE`,
+    [studentId],
+  );
+  if (!s) return { ok: false, msg: 'Talaba topilmadi yoki faol emas' };
+  if (actor.role === 'dekanat') {
+    const scope = await userScope(actor, req);
+    if (!scope.fakultetId || Number(s.fakultet_id) !== Number(scope.fakultetId)) {
+      return { ok: false, msg: 'Tanlangan talaba sizning fakultetingizga tegishli emas' };
+    }
+  }
+  return { ok: true };
+}
+
+async function teacherAllowed(actor, teacherId, req) {
+  const { rows: [t] } = await db.query(
+    "SELECT id FROM users WHERE id = $1 AND role = 'teacher' AND status = TRUE",
+    [teacherId],
+  );
+  if (!t) return { ok: false, msg: "Tanlangan o'qituvchi topilmadi yoki faol emas" };
+  if (!isAdmin(actor)) {
+    const scope = await userScope(actor, req);
+    const { rows: [inScope] } = scope.bolimIds.length
+      ? await db.query(
+        'SELECT 1 FROM xodim_bolim WHERE user_id = $1 AND bolim_id = ANY($2::bigint[]) LIMIT 1',
+        [teacherId, scope.bolimIds],
+      )
+      : { rows: [] };
+    if (!inScope) return { ok: false, msg: "Tanlangan o'qituvchi sizning fakultetingizga tegishli emas" };
+  }
+  return { ok: true };
+}
+
 // 1. GET /qayta_topshirish — Asosiy ro'yxat (rolga qarab filtrlanadi)
 router.get('/qayta_topshirish', ah(async (req, res) => {
   const role = req.user.role;
@@ -242,12 +295,15 @@ router.get('/qayta_topshirish', ah(async (req, res) => {
     if (a.topshirish_formati) a.format_nomi = FORMAT_NOMI[a.topshirish_formati] || a.topshirish_formati;
   }
 
-  const qarzdorliklar = role === 'student' ? await studentQarzdorlik(req.user.id) : [];
+  const [qarzdorliklar, ogohlantirishlar] = role === 'student'
+    ? await Promise.all([studentQarzdorlik(req.user.id), studentOgohlantirishlar(req.user.id)])
+    : [[], []];
 
   res.render('qayta_topshirish/index', {
     title: 'Qayta topshirish',
     arizalar,
     qarzdorliklar,
+    ogohlantirishlar,
     status,
     sabab,
     natija,
@@ -264,6 +320,7 @@ router.get('/qayta_topshirish', ah(async (req, res) => {
     isNazoratchi: role === 'nazoratchi',
     isStudentServis: role === 'student_servis',
     canAddQarzdorlik: ['admin', 'dekanat', 'teacher'].includes(role),
+    canWarn: ['nazoratchi', 'dekanat', 'admin'].includes(role),
   });
 }));
 
@@ -343,6 +400,17 @@ router.get('/qayta_topshirish/qarzdorlik', requireRole('admin', 'dekanat', 'teac
     listStudentsForActor(req.user, req),
     activeFanlar(),
   ]);
+  let scopeWhere = '';
+  const qParams = [];
+  if (req.user.role === 'dekanat') {
+    const scope = await userScope(req.user, req);
+    if (scope.fakultetId) {
+      qParams.push(scope.fakultetId);
+      scopeWhere = 'WHERE g.fakultet_id = $1';
+    } else {
+      scopeWhere = 'WHERE FALSE';
+    }
+  }
   const { rows: qarzdorliklar } = await db.query(
     `SELECT q.*, f.nomi AS fan_nomi, f.semestr, f.kredit,
             su.familiya AS s_familiya, su.ism AS s_ism, si.guruh AS s_guruh
@@ -350,8 +418,11 @@ router.get('/qayta_topshirish/qarzdorlik', requireRole('admin', 'dekanat', 'teac
        JOIN qayta_topshirish_fanlar f ON f.id = q.fan_id
        JOIN users su ON su.id = q.student_id
        LEFT JOIN student_info si ON si.user_id = su.id
+       LEFT JOIN guruhlar g ON g.nomi = si.guruh
+      ${scopeWhere}
       ORDER BY q.updated_at DESC, q.id DESC
       LIMIT 100`,
+    qParams,
   );
   res.render('qayta_topshirish/qarzdorlik', {
     title: '60 dan past fanlar (qarzdorlik)',
@@ -373,6 +444,17 @@ router.post('/qayta_topshirish/qarzdorlik', requireRole('admin', 'dekanat', 'tea
     || !Number.isSafeInteger(fanId) || fanId <= 0
     || !bahoRaw || !Number.isFinite(joriyBaho) || joriyBaho < 0 || joriyBaho >= 60) {
     flash(req, 'err', 'Talaba, fan va 60 dan past ball (0–59.99) ni to\'g\'ri kiriting');
+    return res.redirect('/qayta_topshirish/qarzdorlik');
+  }
+
+  const stCheck = await studentAllowed(req.user, studentId, req);
+  if (!stCheck.ok) {
+    flash(req, 'err', stCheck.msg);
+    return res.redirect('/qayta_topshirish/qarzdorlik');
+  }
+  const { rows: [fan] } = await db.query("SELECT id FROM qayta_topshirish_fanlar WHERE id = $1 AND status = 'faol'", [fanId]);
+  if (!fan) {
+    flash(req, 'err', 'Tanlangan fan topilmadi yoki nofaol');
     return res.redirect('/qayta_topshirish/qarzdorlik');
   }
 
@@ -435,6 +517,22 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
     return res.redirect('/qayta_topshirish/elon');
   }
 
+  const stCheck = await studentAllowed(req.user, studentId, req);
+  if (!stCheck.ok) {
+    flash(req, 'err', stCheck.msg);
+    return res.redirect('/qayta_topshirish/elon');
+  }
+  const tCheck = await teacherAllowed(req.user, teacherId, req);
+  if (!tCheck.ok) {
+    flash(req, 'err', tCheck.msg);
+    return res.redirect('/qayta_topshirish/elon');
+  }
+  const { rows: [fan] } = await db.query("SELECT id FROM qayta_topshirish_fanlar WHERE id = $1 AND status = 'faol'", [fanId]);
+  if (!fan) {
+    flash(req, 'err', 'Tanlangan fan topilmadi yoki nofaol');
+    return res.redirect('/qayta_topshirish/elon');
+  }
+
   const { rows: [created] } = await db.query(
     `INSERT INTO qayta_topshirish_arizalar
        (student_id, fan_id, teacher_id, sabab_turi, status, topshirish_sanasi,
@@ -454,6 +552,109 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
 
   flash(req, 'ok', "E'lon yaratildi va talaba akkauntiga yuborildi");
   res.redirect(`/qayta_topshirish/ariza/${created.id}`);
+}));
+
+// 3d. GET/POST /qayta_topshirish/ogohlantirishlar — Guruh yoki alohida talabaga ogohlantirish yuborish
+router.get('/qayta_topshirish/ogohlantirishlar', requireRole('nazoratchi', 'dekanat', 'admin'), ah(async (req, res) => {
+  const [guruhlar, students, fanlar] = await Promise.all([
+    req.user.role === 'dekanat'
+      ? opts.managedGuruhlar(req.user, req)
+      : db.query('SELECT g.*, b.nomi AS fakultet FROM guruhlar g JOIN bolimlar b ON b.id = g.fakultet_id ORDER BY g.nomi').then((r) => r.rows),
+    listStudentsForActor(req.user, req),
+    activeFanlar(),
+  ]);
+
+  let scopeWhere = '';
+  const params = [];
+  if (req.user.role === 'dekanat') {
+    const scope = await userScope(req.user, req);
+    if (scope.fakultetId) {
+      params.push(scope.fakultetId);
+      scopeWhere = 'WHERE COALESCE(gg.fakultet_id, sg.fakultet_id) = $1';
+    } else {
+      scopeWhere = 'WHERE FALSE';
+    }
+  }
+
+  const { rows: ogohlantirishlar } = await db.query(
+    `SELECT o.*, f.nomi AS fan_nomi,
+            su.familiya AS s_familiya, su.ism AS s_ism, si.guruh AS s_guruh,
+            cu.familiya AS c_familiya, cu.ism AS c_ism
+       FROM qayta_topshirish_ogohlantirishlar o
+       LEFT JOIN qayta_topshirish_fanlar f ON f.id = o.fan_id
+       LEFT JOIN users su ON su.id = o.student_id
+       LEFT JOIN student_info si ON si.user_id = su.id
+       LEFT JOIN guruhlar sg ON sg.nomi = si.guruh
+       LEFT JOIN guruhlar gg ON gg.nomi = o.guruh
+       LEFT JOIN users cu ON cu.id = o.created_by
+      ${scopeWhere}
+      ORDER BY o.created_at DESC, o.id DESC
+      LIMIT 100`,
+    params,
+  );
+
+  res.render('qayta_topshirish/ogohlantirishlar', {
+    title: 'Guruh va talabalarga ogohlantirish',
+    guruhlar,
+    students,
+    fanlar,
+    ogohlantirishlar,
+  });
+}));
+
+router.post('/qayta_topshirish/ogohlantirishlar', requireRole('nazoratchi', 'dekanat', 'admin'), ah(async (req, res) => {
+  const guruh = String(req.body.guruh || '').trim() || null;
+  const studentId = req.body.student_id ? Number(req.body.student_id) : null;
+  const fanId = req.body.fan_id ? Number(req.body.fan_id) : null;
+  const matn = String(req.body.matn || '').trim();
+
+  if (!guruh && !studentId) {
+    flash(req, 'err', 'Guruhni yoki alohida talabani tanlang');
+    return res.redirect('/qayta_topshirish/ogohlantirishlar');
+  }
+  if (!matn || matn.length > 1000) {
+    flash(req, 'err', 'Ogohlantirish matnini kiriting (maks. 1000 belgi)');
+    return res.redirect('/qayta_topshirish/ogohlantirishlar');
+  }
+  if (studentId) {
+    const stCheck = await studentAllowed(req.user, studentId, req);
+    if (!stCheck.ok) {
+      flash(req, 'err', stCheck.msg);
+      return res.redirect('/qayta_topshirish/ogohlantirishlar');
+    }
+  }
+  if (guruh) {
+    const { rows: [g] } = await db.query('SELECT nomi, fakultet_id FROM guruhlar WHERE nomi = $1', [guruh]);
+    if (!g) {
+      flash(req, 'err', 'Tanlangan guruh topilmadi');
+      return res.redirect('/qayta_topshirish/ogohlantirishlar');
+    }
+    if (req.user.role === 'dekanat') {
+      const scope = await userScope(req.user, req);
+      if (!scope.fakultetId || Number(g.fakultet_id) !== Number(scope.fakultetId)) {
+        flash(req, 'err', 'Tanlangan guruh sizning fakultetingizga tegishli emas');
+        return res.redirect('/qayta_topshirish/ogohlantirishlar');
+      }
+    }
+  }
+
+  const { rows: [created] } = await db.query(
+    `INSERT INTO qayta_topshirish_ogohlantirishlar (guruh, student_id, fan_id, matn, created_by)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id`,
+    [guruh, studentId, fanId, matn, req.user.id],
+  );
+
+  await audit({
+    req,
+    amal: 'qayta_topshirish.group_ogohlantirish',
+    obyekt: 'qayta_topshirish_ogohlantirishlar',
+    obyektId: created.id,
+    yangi: { guruh, student_id: studentId, fan_id: fanId, matn },
+  });
+
+  flash(req, 'ok', 'Ogohlantirish yuborildi');
+  res.redirect('/qayta_topshirish/ogohlantirishlar');
 }));
 
 // 4. GET /qayta_topshirish/ariza/:id — Ariza / E'lon tafsilotlari kartochkasi
@@ -672,6 +873,7 @@ router.post('/qayta_topshirish/ariza/:id/ogohlantirish', requireRole('nazoratchi
   const id = idParam(req.params.id);
   const ariza = await getArizaById(id);
   if (!ariza) throw notFound('Ariza topilmadi');
+  if (req.user.role === 'dekanat' && !(await canManageAriza(req.user, ariza, req))) throw forbidden();
 
   const matn = String(req.body.ogohlantirish_matni || '').trim();
   if (!matn || matn.length > 1000) {
@@ -706,6 +908,7 @@ router.post('/qayta_topshirish/ariza/:id/servis', requireRole('student_servis', 
   const id = idParam(req.params.id);
   const ariza = await getArizaById(id);
   if (!ariza) throw notFound('Ariza topilmadi');
+  if (req.user.role === 'dekanat' && !(await canManageAriza(req.user, ariza, req))) throw forbidden();
 
   if (ariza.natija_holati !== 'qayta_oqish') {
     flash(req, 'err', "Faqat 60 dan past ball olgan (Qayta o'qish) arizalar uchun Student servis amali bajariladi");

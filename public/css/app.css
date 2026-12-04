@@ -135,11 +135,11 @@ tr.off td { opacity: .55; }
 
 /* Badges */
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .8rem; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
-.b-kutilmoqda, .b-yuborildi { background: var(--yellow-soft); color: var(--yellow); border-color: #f1d98c; }
+.b-kutilmoqda, .b-yuborildi, .b-ochiq { background: var(--yellow-soft); color: var(--yellow); border-color: #f1d98c; }
 .b-tasdiqlandi { background: var(--blue-soft); color: var(--blue); border-color: #c7d8f3; }
-.b-qabul_qilindi, .b-yakunlandi { background: var(--green-soft); color: var(--green); border-color: #b6dec4; }
+.b-qabul_qilindi, .b-yakunlandi, .b-otdi, .b-tolangan { background: var(--green-soft); color: var(--green); border-color: #b6dec4; }
 .b-kelmadi { background: var(--gray-soft); color: var(--gray); border-color: #d6dbe3; }
-.b-rad_etildi, .b-bekor_qilindi { background: var(--red-soft); color: var(--red); border-color: #f3c0ba; }
+.b-rad_etildi, .b-bekor_qilindi, .b-qayta_oqish, .b-tolanmagan { background: var(--red-soft); color: var(--red); border-color: #f3c0ba; }
 .b-on { background: var(--green-soft); color: var(--green); }
 .b-off { background: var(--gray-soft); color: var(--gray); }
 .b-role { background: var(--brand-soft); color: var(--brand); }
