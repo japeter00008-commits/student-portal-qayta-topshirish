@@ -1,0 +1,87 @@
+<div class="head">
+  <div><h1>Qayta topshirish arizalari</h1><span class="muted">Jami: {{count}}</span></div>
+  <div class="actions">
+    {{#if isStudent}}
+      <a class="btn btn-primary" href="/qayta_topshirish/ariza-berish">+ Ariza berish</a>
+    {{/if}}
+    {{#if isManager}}
+      <a class="btn" href="/qayta_topshirish/fanlar">Fanlar katalogi</a>
+    {{/if}}
+  </div>
+</div>
+
+<form class="card filters" method="get" action="/qayta_topshirish">
+  <div class="field">
+    <label for="q">Qidiruv</label>
+    <input type="search" id="q" name="q" value="{{q}}" placeholder="Fan, kafedra{{#unless isStudent}}, talaba, guruh{{/unless}}">
+  </div>
+  <div class="field">
+    <label for="status">Holat</label>
+    <select id="status" name="status">
+      <option value="">Hammasi</option>
+      {{#unless isTeacher}}
+        <option value="yuborildi" {{sel status 'yuborildi'}}>Yuborildi</option>
+      {{/unless}}
+      <option value="tasdiqlandi" {{sel status 'tasdiqlandi'}}>Tasdiqlandi</option>
+      {{#unless isTeacher}}
+        <option value="rad_etildi" {{sel status 'rad_etildi'}}>Rad etildi</option>
+      {{/unless}}
+      <option value="yakunlandi" {{sel status 'yakunlandi'}}>Yakunlandi</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="sabab">Sabab turi</label>
+    <select id="sabab" name="sabab">
+      <option value="">Hammasi</option>
+      {{#each sababTurlari}}
+        <option value="{{kod}}" {{sel ../sabab kod}}>{{nomi}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <div><button type="submit">Ko'rsatish</button></div>
+</form>
+
+<div class="card flush"><div class="table-wrap">
+  <table class="stack">
+    <thead>
+      <tr>
+        <th>#</th>
+        {{#unless isStudent}}<th>Talaba</th>{{/unless}}
+        <th>Fan</th>
+        <th>Sabab</th>
+        <th>O'qituvchi / Sana</th>
+        <th>Ball</th>
+        <th>Holat</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each arizalar}}
+      <tr>
+        <td data-l="#">{{id}}</td>
+        {{#unless ../isStudent}}
+          <td data-l="Talaba"><b>{{s_familiya}} {{s_ism}}</b>{{#if s_guruh}}<br><small class="muted">{{s_guruh}}</small>{{/if}}</td>
+        {{/unless}}
+        <td data-l="Fan"><b>{{fan_nomi}}</b><br><small class="muted">{{semestr}}-semestr · {{kredit}} kredit · {{kafedra_nomi}}</small></td>
+        <td data-l="Sabab">{{sababTuri sabab_turi}}</td>
+        <td data-l="O'qituvchi / Sana">
+          {{#if t_familiya}}{{t_familiya}} {{t_ism}}{{else}}<span class="muted">Belgilanmagan</span>{{/if}}
+          {{#if topshirish_sanasi}}<br><small class="mono">{{sana topshirish_sanasi}}</small>{{/if}}
+        </td>
+        <td data-l="Ball">{{#if baho}}<b>{{baho}}</b>{{else}}<span class="muted">—</span>{{/if}}</td>
+        <td data-l="Holat">{{> badge s=status}}</td>
+        <td class="actions"><a class="btn btn-sm" href="/qayta_topshirish/ariza/{{id}}">Ko'rish</a></td>
+      </tr>
+      {{else}}
+      <tr><td colspan="8" class="empty">Hozircha qayta topshirish arizalari yo'q</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div></div>
+{{#if (gt pages 1)}}
+<div class="pager">
+  <span class="muted">{{page}} / {{pages}}</span>
+  {{#if prev}}<a class="btn btn-sm" href="{{qs '/qayta_topshirish' q=q status=status sabab=sabab page=prev}}">← Oldingi</a>{{/if}}
+  {{#if next}}<a class="btn btn-sm" href="{{qs '/qayta_topshirish' q=q status=status sabab=sabab page=next}}">Keyingi →</a>{{/if}}
+</div>
+{{/if}}

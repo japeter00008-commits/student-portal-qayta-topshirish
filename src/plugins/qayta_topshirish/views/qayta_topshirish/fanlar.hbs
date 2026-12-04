@@ -1,0 +1,88 @@
+<div class="head">
+  <h1>Qayta topshirish fanlari</h1>
+  <a class="btn" href="/qayta_topshirish">← Arizalar ro'yxati</a>
+</div>
+
+<form class="card" method="post" action="/qayta_topshirish/fanlar" data-once>
+  {{> csrf}}
+  <h2>Yangi fan qo'shish</h2>
+  <div class="row">
+    <div class="field">
+      <label for="bolim_id">Kafedra / bo'lim</label>
+      <select id="bolim_id" name="bolim_id" required>
+        <option value="">— tanlang —</option>
+        {{#each bolimlar}}
+          <option value="{{id}}" {{sel id ../form.bolim_id}}>{{label}}</option>
+        {{/each}}
+      </select>
+      {{> err msg=errors.bolim_id}}
+    </div>
+    <div class="field">
+      <label for="nomi">Fan nomi</label>
+      <input type="text" id="nomi" name="nomi" value="{{form.nomi}}" required maxlength="200" placeholder="Web dasturlash">
+      {{> err msg=errors.nomi}}
+    </div>
+  </div>
+  <div class="row">
+    <div class="field">
+      <label for="semestr">Semestr (1–12)</label>
+      <input type="number" id="semestr" name="semestr" min="1" max="12" value="{{form.semestr}}" required>
+      {{> err msg=errors.semestr}}
+    </div>
+    <div class="field">
+      <label for="kredit">Kredit</label>
+      <input type="number" id="kredit" name="kredit" min="1" max="30" value="{{form.kredit}}" required>
+      {{> err msg=errors.kredit}}
+    </div>
+    <div class="field">
+      <label for="status">Holat</label>
+      <select id="status" name="status">
+        <option value="faol" {{sel form.status 'faol'}}>Faol</option>
+        <option value="nofaol" {{sel form.status 'nofaol'}}>Nofaol</option>
+      </select>
+    </div>
+  </div>
+  <button class="btn-primary mt" type="submit">Fan qo'shish</button>
+</form>
+
+<div class="card flush"><div class="table-wrap">
+  <table class="stack">
+    <thead>
+      <tr>
+        <th>Fan nomi</th>
+        <th>Kafedra / bo'lim</th>
+        <th>Semestr</th>
+        <th>Kredit</th>
+        <th>Arizalar</th>
+        <th>Holat</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each fanlar}}
+      <tr class="{{#if (eq status 'nofaol')}}off{{/if}}">
+        <td data-l="Fan nomi"><b>{{nomi}}</b></td>
+        <td data-l="Kafedra">{{bolim_nomi}}</td>
+        <td data-l="Semestr">{{semestr}}-semestr</td>
+        <td data-l="Kredit">{{kredit}}</td>
+        <td data-l="Arizalar">{{arizalar_soni}}</td>
+        <td data-l="Holat">
+          {{#if (eq status 'faol')}}
+            <span class="badge b-on">Faol</span>
+          {{else}}
+            <span class="badge b-off">Nofaol</span>
+          {{/if}}
+        </td>
+        <td class="actions">
+          <form method="post" action="/qayta_topshirish/fanlar/{{id}}/toggle" data-once>
+            {{> csrf}}
+            <button class="btn-sm" type="submit">{{#if (eq status 'faol')}}Nofaol qilish{{else}}Faollashtirish{{/if}}</button>
+          </form>
+        </td>
+      </tr>
+      {{else}}
+      <tr><td colspan="7" class="empty">Fanlar hali qo'shilmagan</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div></div>

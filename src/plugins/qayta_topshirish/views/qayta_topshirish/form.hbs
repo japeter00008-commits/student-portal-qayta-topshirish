@@ -1,0 +1,42 @@
+<div class="head">
+  <h1>Qayta topshirishga ariza berish</h1>
+  <a class="btn" href="/qayta_topshirish">← Arizalarim</a>
+</div>
+
+{{#if fanlar.length}}
+<form class="card" method="post" action="/qayta_topshirish/ariza-berish" data-once>
+  {{> csrf}}
+  <div class="row">
+    <div class="field">
+      <label for="fan_id">Fan</label>
+      <select id="fan_id" name="fan_id" required>
+        <option value="">— fanni tanlang —</option>
+        {{#each fanlar}}
+          <option value="{{id}}" {{sel id ../form.fan_id}}>{{nomi}} ({{semestr}}-semestr, {{kredit}} kr. — {{kafedra}})</option>
+        {{/each}}
+      </select>
+      {{> err msg=errors.fan_id}}
+    </div>
+    <div class="field">
+      <label for="sabab_turi">Qayta topshirish turi</label>
+      <select id="sabab_turi" name="sabab_turi" required>
+        <option value="">— tanlang —</option>
+        {{#each sababTurlari}}
+          <option value="{{kod}}" {{sel kod ../form.sabab_turi}}>{{nomi}}</option>
+        {{/each}}
+      </select>
+      {{> err msg=errors.sabab_turi}}
+    </div>
+  </div>
+  <div class="field">
+    <label for="izoh">Qo'shimcha izoh (ixtiyoriy)</label>
+    <textarea id="izoh" name="izoh" maxlength="2000" placeholder="Qayta topshirish sababi yoki qo'shimcha ma'lumot">{{form.izoh}}</textarea>
+    {{> err msg=errors.izoh}}
+  </div>
+  <button class="btn-primary mt" type="submit">Arizani yuborish</button>
+</form>
+{{else}}
+<div class="card empty">
+  Hozircha qayta topshirish uchun faol fanlar ro'yxati kiritilmagan. Dekanatga murojaat qiling.
+</div>
+{{/if}}

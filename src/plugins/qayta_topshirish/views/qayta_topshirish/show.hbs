@@ -1,0 +1,120 @@
+<div class="head">
+  <h1>Ariza #{{ariza.id}}</h1>
+  <div class="actions">
+    {{#if canCancel}}
+      <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/bekor" data-once data-confirm="Arizani bekor qilasizmi?">
+        {{> csrf}}
+        <button class="btn-red" type="submit">Arizani bekor qilish</button>
+      </form>
+    {{/if}}
+    <a class="btn" href="/qayta_topshirish">← Ro'yxat</a>
+  </div>
+</div>
+
+<div class="grid two">
+  <section class="card">
+    <h2>Ariza ma'lumotlari</h2>
+    <p>{{> badge s=ariza.status}}</p>
+    <dl class="kv">
+      {{#unless isStudent}}
+        <dt>Talaba</dt>
+        <dd><b>{{ariza.s_familiya}} {{ariza.s_ism}} {{ariza.s_ochestva}}</b>
+          {{#if ariza.s_guruh}}<br><small class="muted">{{ariza.s_guruh}}{{#if ariza.s_kurs}} · {{ariza.s_kurs}}-kurs{{/if}}</small>{{/if}}
+          {{#if ariza.s_phone}}<br><small class="muted">{{ariza.s_phone}}</small>{{/if}}
+        </dd>
+      {{/unless}}
+      <dt>Fan</dt>
+      <dd><b>{{ariza.fan_nomi}}</b><br><small class="muted">{{ariza.semestr}}-semestr · {{ariza.kredit}} kredit · {{ariza.kafedra_nomi}}</small></dd>
+      <dt>Sabab turi</dt>
+      <dd>{{sababTuri ariza.sabab_turi}}</dd>
+      {{#if ariza.izoh}}
+        <dt>Talaba izohi</dt>
+        <dd>{{ariza.izoh}}</dd>
+      {{/if}}
+      <dt>Yuborilgan sana</dt>
+      <dd class="mono">{{sana ariza.created_at}}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Ko'rib chiqish va natija</h2>
+    <dl class="kv">
+      <dt>Qabul qiluvchi o'qituvchi</dt>
+      <dd>{{#if ariza.t_familiya}}{{ariza.t_familiya}} {{ariza.t_ism}} {{ariza.t_ochestva}}{{else}}<span class="muted">Belgilanmagan</span>{{/if}}</dd>
+      <dt>Topshirish sanasi</dt>
+      <dd>{{#if ariza.topshirish_sanasi}}<b class="mono">{{sana ariza.topshirish_sanasi}}</b>{{else}}<span class="muted">Belgilanmagan</span>{{/if}}</dd>
+      {{#if ariza.dekanat_izoh}}
+        <dt>Dekanat izohi</dt>
+        <dd>{{ariza.dekanat_izoh}}</dd>
+      {{/if}}
+      <dt>Yakuniy ball</dt>
+      <dd>{{#if ariza.baho}}<b>{{ariza.baho}} / 100</b>{{else}}<span class="muted">Kiritilmagan</span>{{/if}}</dd>
+      {{#if ariza.oqituvchi_xulosasi}}
+        <dt>O'qituvchi xulosasi</dt>
+        <dd>{{ariza.oqituvchi_xulosasi}}</dd>
+      {{/if}}
+    </dl>
+  </section>
+</div>
+
+{{#if canManage}}
+<section class="card">
+  <h2>Dekanat qarori</h2>
+  <div class="grid two">
+    <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/status" data-once>
+      {{> csrf}}
+      <input type="hidden" name="status" value="tasdiqlandi">
+      <h3>Arizani tasdiqlash</h3>
+      <div class="field">
+        <label for="teacher_id">Qabul qiluvchi o'qituvchi</label>
+        <select id="teacher_id" name="teacher_id" required>
+          <option value="">— o'qituvchini tanlang —</option>
+          {{#each teachers}}
+            <option value="{{id}}" {{sel id ../ariza.teacher_id}}>{{familiya}} {{ism}} {{ochestva}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="field">
+        <label for="topshirish_sanasi">Qayta topshirish sanasi</label>
+        <input type="date" id="topshirish_sanasi" name="topshirish_sanasi" value="{{topshirishSanasiVal}}" required>
+      </div>
+      <div class="field">
+        <label for="dekanat_izoh_ok">Dekanat izohi (ixtiyoriy)</label>
+        <textarea id="dekanat_izoh_ok" name="dekanat_izoh" maxlength="2000">{{ariza.dekanat_izoh}}</textarea>
+      </div>
+      <button class="btn-primary" type="submit">Tasdiqlash</button>
+    </form>
+
+    <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/status" data-once data-confirm="Ariza rad etilsinmi?">
+      {{> csrf}}
+      <input type="hidden" name="status" value="rad_etildi">
+      <h3>Arizani rad etish</h3>
+      <div class="field">
+        <label for="dekanat_izoh_rej">Rad etish sababi (majburiy)</label>
+        <textarea id="dekanat_izoh_rej" name="dekanat_izoh" required maxlength="2000" placeholder="Rad etish sababini ko'rsating">{{#if (eq ariza.status 'rad_etildi')}}{{ariza.dekanat_izoh}}{{/if}}</textarea>
+      </div>
+      <button class="btn-red" type="submit">Rad etish</button>
+    </form>
+  </div>
+</section>
+{{/if}}
+
+{{#if canGrade}}
+<section class="card">
+  <h2>Qayta topshirish natijasini kiritish</h2>
+  <form method="post" action="/qayta_topshirish/ariza/{{ariza.id}}/baho" data-once data-confirm="Natija saqlanib, ariza yakunlansinmi?">
+    {{> csrf}}
+    <div class="row">
+      <div class="field">
+        <label for="baho">Yakuniy ball (0–100)</label>
+        <input type="number" id="baho" name="baho" min="0" max="100" step="0.01" required placeholder="85.5">
+      </div>
+    </div>
+    <div class="field">
+      <label for="oqituvchi_xulosasi">O'qituvchi xulosasi</label>
+      <textarea id="oqituvchi_xulosasi" name="oqituvchi_xulosasi" maxlength="2000" placeholder="Imtihon natijasi bo'yicha qisqacha xulosa"></textarea>
+    </div>
+    <button class="btn-primary" type="submit">Bahoni saqlash va yakunlash</button>
+  </form>
+</section>
+{{/if}}
