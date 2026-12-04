@@ -32,7 +32,7 @@
         <a href="/admin/murojaat-turlari" class="{{#if (eq path '/admin/murojaat-turlari')}}on{{/if}}">Murojaat turlari</a>
       {{/if}}
       {{#each pluginNav}}
-        <a href="{{href}}" class="{{#if active}}on{{/if}}">{{label}}</a>
+        <a href="{{href}}" class="{{#if active}}on{{/if}}">{{label}}{{#if badge}} <span class="nav-badge" aria-label="{{badge}} ta bildirishnoma">{{badge}}</span>{{/if}}</a>
       {{/each}}
       {{#if nav.admin}}
         <a href="/admin/sozlamalar" class="{{#if (eq path '/admin/sozlamalar')}}on{{/if}}">Sozlamalar</a>

@@ -19,15 +19,24 @@
 
 {{#if isStudent}}
   {{#if ogohlantirishlar.length}}
-  <section class="card" style="border-left:4px solid #d97706">
+  <section class="card" style="border-left:4px solid #dc2626">
     <h2>⚠ Sizga va guruhingizga kelgan ogohlantirishlar</h2>
-    <ul>
+    <ul style="list-style:none;padding:0;margin:0;display:grid;gap:8px">
       {{#each ogohlantirishlar}}
-        <li>
-          <b>{{#if student_id}}Shaxsan sizga{{else}}{{guruh}} guruhiga{{/if}}</b>
-          {{#if fan_nomi}} ({{fan_nomi}}){{/if}}:
-          {{matn}}
-          <small class="muted"> — {{#if c_familiya}}{{c_familiya}} {{c_ism}}, {{/if}}{{sana created_at}}</small>
+        <li style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:{{#if oqilgan}}var(--gray-soft){{else}}#fef2f2;border:1px solid #fecaca{{/if}}">
+          <div>
+            {{#unless oqilgan}}<span class="badge" style="background:#dc2626;color:#fff">Yangi</span> {{/unless}}
+            <b>{{#if student_id}}Shaxsan sizga{{else}}{{guruh}} guruhiga{{/if}}</b>
+            {{#if fan_nomi}} ({{fan_nomi}}){{/if}}:
+            {{matn}}
+            <small class="muted"> — {{#if c_familiya}}{{c_familiya}} {{c_ism}}, {{/if}}{{sana created_at}}</small>
+          </div>
+          {{#unless oqilgan}}
+            <form method="post" action="/qayta_topshirish/ogohlantirishlar/{{id}}/oqildi" data-once style="margin:0">
+              {{> csrf}}
+              <button class="btn-sm" type="submit">O'qildi</button>
+            </form>
+          {{/unless}}
         </li>
       {{/each}}
     </ul>

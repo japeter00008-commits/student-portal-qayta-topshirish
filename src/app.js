@@ -116,7 +116,7 @@ function createApp() {
 
   // Shu yerdan pastda — faqat kirgan foydalanuvchilar
   app.use(requireLogin);
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     const r = req.user.role;
     res.locals.nav = {
       admin: r === 'admin',
@@ -125,12 +125,24 @@ function createApp() {
       student: r === 'student',
       tyutor: r === 'tyutor',
     };
-    res.locals.pluginNav = plugins.flatMap((p) => (p.nav || [])
+    const items = plugins.flatMap((p) => (p.nav || [])
       .filter((item) => !item.roles || item.roles.includes(r))
       .map((item) => ({
         ...item,
         active: req.path === item.href || req.path.startsWith(`${item.href}/`),
+        _plugin: p,
       })));
+    for (const item of items) {
+      if (typeof item._plugin.badgeCount === 'function') {
+        try {
+          item.badge = await item._plugin.badgeCount(req);
+        } catch {
+          item.badge = 0;
+        }
+      }
+      delete item._plugin;
+    }
+    res.locals.pluginNav = items;
     next();
   });
 

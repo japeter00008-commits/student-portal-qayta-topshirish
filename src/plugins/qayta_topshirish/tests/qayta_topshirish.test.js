@@ -181,4 +181,5 @@ test('Doskadagi jarayon: 60↓ qarzdorlik -> E\'lon -> <60 Qayta o\'qish -> Nazo
   assert.equal(r.status, 200);
   assert.match(r.text, /AT-21-01 guruhi uchun ertaga/);
   assert.match(r.text, /Shaxsiy ogohlantirish/);
+  assert.match(r.text, /class="nav-badge"/);
 });

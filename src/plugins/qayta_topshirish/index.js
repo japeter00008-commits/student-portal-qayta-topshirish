@@ -148,13 +148,15 @@ async function studentQarzdorlik(studentId) {
 
 async function studentOgohlantirishlar(studentId) {
   const { rows } = await db.query(
-    `SELECT o.*, f.nomi AS fan_nomi, cu.familiya AS c_familiya, cu.ism AS c_ism
+    `SELECT o.*, f.nomi AS fan_nomi, cu.familiya AS c_familiya, cu.ism AS c_ism,
+            (oo.ogoh_id IS NOT NULL) AS oqilgan
        FROM qayta_topshirish_ogohlantirishlar o
        LEFT JOIN qayta_topshirish_fanlar f ON f.id = o.fan_id
        LEFT JOIN users cu ON cu.id = o.created_by
        LEFT JOIN student_info si ON si.user_id = $1
+       LEFT JOIN qayta_topshirish_ogoh_oqildi oo ON oo.ogoh_id = o.id AND oo.student_id = $1
       WHERE o.student_id = $1 OR (o.guruh IS NOT NULL AND o.guruh = si.guruh)
-      ORDER BY o.created_at DESC, o.id DESC
+      ORDER BY (oo.ogoh_id IS NOT NULL) ASC, o.created_at DESC, o.id DESC
       LIMIT 30`,
     [studentId],
   );
@@ -1094,6 +1096,24 @@ router.post('/qayta_topshirish/fanlar/:id/toggle', requireRole('admin', 'dekanat
   res.redirect('/qayta_topshirish/fanlar');
 }));
 
+// 3e. POST /qayta_topshirish/ogohlantirishlar/:id/oqildi — Talaba ogohlantirishni o'qilgan deb belgilashi
+router.post('/qayta_topshirish/ogohlantirishlar/:id/oqildi', requireRole('student'), ah(async (req, res) => {
+  const id = idParam(req.params.id);
+  const { rows: [o] } = await db.query(
+    `SELECT o.id
+       FROM qayta_topshirish_ogohlantirishlar o
+       LEFT JOIN student_info si ON si.user_id = $2
+      WHERE o.id = $1 AND (o.student_id = $2 OR (o.guruh IS NOT NULL AND o.guruh = si.guruh))`,
+    [id, req.user.id],
+  );
+  if (!o) throw notFound('Ogohlantirish topilmadi');
+  await db.query(
+    'INSERT INTO qayta_topshirish_ogoh_oqildi (ogoh_id, student_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    [id, req.user.id],
+  );
+  res.redirect('/qayta_topshirish');
+}));
+
 const nav = [
   {
     href: '/qayta_topshirish',
@@ -1102,9 +1122,67 @@ const nav = [
   },
 ];
 
+async function badgeCount(req) {
+  const u = req.user;
+  if (!u) return 0;
+  if (u.role === 'student') {
+    const { rows: [r] } = await db.query(
+      `SELECT (
+         (SELECT count(*)::int FROM qayta_topshirish_ogohlantirishlar o
+            LEFT JOIN student_info si ON si.user_id = $1
+            LEFT JOIN qayta_topshirish_ogoh_oqildi oo ON oo.ogoh_id = o.id AND oo.student_id = $1
+           WHERE (o.student_id = $1 OR (o.guruh IS NOT NULL AND o.guruh = si.guruh))
+             AND oo.ogoh_id IS NULL)
+         + (SELECT count(*)::int FROM qayta_topshirish_arizalar WHERE student_id = $1 AND status = 'tasdiqlandi')
+         + (SELECT count(*)::int FROM qayta_topshirish_qarzdorlik WHERE student_id = $1 AND holat = 'ochiq')
+       ) AS n`,
+      [u.id],
+    );
+    return r ? r.n : 0;
+  }
+  if (u.role === 'admin') {
+    const { rows: [r] } = await db.query("SELECT count(*)::int AS n FROM qayta_topshirish_arizalar WHERE status = 'yuborildi'");
+    return r ? r.n : 0;
+  }
+  if (u.role === 'dekanat') {
+    const scope = await userScope(u, req);
+    if (!scope.fakultetId) return 0;
+    const { rows: [r] } = await db.query(
+      `SELECT count(*)::int AS n
+         FROM qayta_topshirish_arizalar a
+         JOIN student_info si ON si.user_id = a.student_id
+         JOIN guruhlar g ON g.nomi = si.guruh
+        WHERE a.status = 'yuborildi' AND g.fakultet_id = $1`,
+      [scope.fakultetId],
+    );
+    return r ? r.n : 0;
+  }
+  if (u.role === 'teacher') {
+    const { rows: [r] } = await db.query(
+      "SELECT count(*)::int AS n FROM qayta_topshirish_arizalar WHERE teacher_id = $1 AND status = 'tasdiqlandi'",
+      [u.id],
+    );
+    return r ? r.n : 0;
+  }
+  if (u.role === 'student_servis') {
+    const { rows: [r] } = await db.query(
+      "SELECT count(*)::int AS n FROM qayta_topshirish_arizalar WHERE natija_holati = 'qayta_oqish' AND dostup_ochilgan = FALSE",
+    );
+    return r ? r.n : 0;
+  }
+  if (u.role === 'nazoratchi') {
+    const { rows: [r] } = await db.query(
+      "SELECT count(*)::int AS n FROM qayta_topshirish_arizalar WHERE status = 'tasdiqlandi' AND ogohlantirish_matni IS NULL",
+    );
+    return r ? r.n : 0;
+  }
+  return 0;
+}
+
 module.exports = {
   name: 'qayta_topshirish',
   title: 'Qayta topshirish',
   router,
   nav,
+  badgeCount,
 };
