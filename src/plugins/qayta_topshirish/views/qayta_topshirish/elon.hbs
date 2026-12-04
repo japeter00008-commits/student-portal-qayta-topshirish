@@ -5,26 +5,44 @@
 
 <form class="card" method="post" action="/qayta_topshirish/elon" data-once>
   {{> csrf}}
-  <p class="muted">Butun guruh (masalan, <b>CS-1-24</b>) uchun e'lon chiqarishda <b>Guruh</b>ni tanlang yoki faqat bitta talaba uchun <b>Alohida talaba</b>ni tanlang.</p>
+  <div data-student-picker>
+    <p class="muted"><b>Guruh</b>ni tanlab shu guruhdagi kerakli o'quvchilarni bosing yoki <b>Talaba</b> ro'yxatidan tanlab ro'yxatga qo'shing.</p>
+    <div class="row">
+      <div class="field">
+        <label for="picker_guruh">Guruhdan tanlash</label>
+        <select id="picker_guruh" data-picker-guruh>
+          <option value="">— guruhni tanlang —</option>
+          {{#each guruhlar}}
+            <option value="{{nomi}}">{{nomi}} ({{fakultet}})</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="field">
+        <label for="picker_student">Bitta talabani qo'shish</label>
+        <select id="picker_student" data-picker-student>
+          <option value="">— talabani tanlang (ro'yxatga qo'shiladi) —</option>
+          {{#each students}}
+            <option value="{{id}}" data-guruh="{{guruh}}">{{familiya}} {{ism}}{{#if guruh}} ({{guruh}}){{/if}}</option>
+          {{/each}}
+        </select>
+      </div>
+    </div>
+
+    <div class="pick-box" data-picker-group-box hidden>
+      <div class="head" style="margin-bottom:6px">
+        <small class="muted">Guruhdagi talabalar (ustiga bosib tanlang / olib tashlang):</small>
+        <button type="button" class="btn-sm" data-picker-add-all>Guruhdagi hammasini qo'shish</button>
+      </div>
+      <div class="pick-list" data-picker-group-list></div>
+    </div>
+
+    <div class="pick-box">
+      <small class="muted">Tanlangan talabalar ro'yxati: <b data-picker-count>0 ta</b></small>
+      <div class="pick-list" data-picker-selected></div>
+    </div>
+  </div>
+
   <div class="row">
-    <div class="field">
-      <label for="guruh">Guruh (butun guruhga)</label>
-      <select id="guruh" name="guruh">
-        <option value="">— guruhni tanlang (ixtiyoriy) —</option>
-        {{#each guruhlar}}
-          <option value="{{nomi}}">{{nomi}} ({{fakultet}})</option>
-        {{/each}}
-      </select>
-    </div>
-    <div class="field">
-      <label for="student_id">Alohida talaba (guruh tanlanmasa)</label>
-      <select id="student_id" name="student_id">
-        <option value="">— talabani tanlang —</option>
-        {{#each students}}
-          <option value="{{id}}">{{familiya}} {{ism}} {{#if guruh}}({{guruh}}){{/if}}</option>
-        {{/each}}
-      </select>
-    </div>
     <div class="field">
       <label for="fan_id">Fan (kredit bilan)</label>
       <select id="fan_id" name="fan_id" required>

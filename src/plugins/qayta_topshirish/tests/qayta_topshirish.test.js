@@ -183,9 +183,10 @@ test('Doskadagi jarayon: 60↓ qarzdorlik -> E\'lon -> <60 Qayta o\'qish -> Nazo
   assert.match(r.text, /Shaxsiy ogohlantirish/);
   assert.match(r.text, /class="nav-badge"/);
 
-  // 7. Butun guruhga e'lon yaratish
+  // 7. Tanlangan bir nechta talaba (student_ids) uchun e'lon yaratish
+  const talaba2Id = await userId('talaba2');
   r = await dekan.form('/qayta_topshirish/elon', {
-    guruh: 'AT-21-01',
+    student_ids: [talaba1Id, talaba2Id],
     fan_id: fan.id,
     teacher_id: teacherId,
     topshirish_sanasi: '2026-12-22',

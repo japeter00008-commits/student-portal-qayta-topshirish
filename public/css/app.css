@@ -42,6 +42,11 @@ small, .muted { color: var(--muted); }
 .nav a:hover { background: var(--gray-soft); text-decoration: none; color: var(--ink); }
 .nav a.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .nav-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; line-height: 1; margin-left: 4px; }
+.pick-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--bg); margin-bottom: 12px; }
+.pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pick-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: .85rem; font-weight: 600; }
+.pick-rm { border: 0; background: transparent; color: var(--red); font-weight: 700; cursor: pointer; padding: 0 2px; font-size: 1rem; line-height: 1; }
+.pick-added { background: var(--green-soft); color: var(--green); border-color: #b6dec4; }
 .who { display: flex; align-items: center; gap: 8px; font-size: .9rem; white-space: nowrap; }
 .who form { margin: 0; }
 .menu-btn { display: none; }

@@ -74,4 +74,130 @@
   }
   syncRole();
   capacity();
+
+  // E'lon yaratish: guruhdan yoki ro'yxatdan talabalarni tanlab qo'shish
+  var picker = document.querySelector('[data-student-picker]');
+  if (picker) {
+    var guruhSel = picker.querySelector('[data-picker-guruh]');
+    var stuSel = picker.querySelector('[data-picker-student]');
+    var groupBox = picker.querySelector('[data-picker-group-box]');
+    var groupList = picker.querySelector('[data-picker-group-list]');
+    var addAllBtn = picker.querySelector('[data-picker-add-all]');
+    var selectedBox = picker.querySelector('[data-picker-selected]');
+    var countEl = picker.querySelector('[data-picker-count]');
+    var selected = {};
+
+    function allStudentOpts() {
+      return Array.prototype.slice.call(stuSel.options).filter(function (o) { return o.value; });
+    }
+
+    function renderSelected() {
+      var keys = Object.keys(selected);
+      countEl.textContent = keys.length + ' ta';
+      selectedBox.innerHTML = '';
+      if (!keys.length) {
+        var empty = document.createElement('span');
+        empty.className = 'muted';
+        empty.textContent = 'Hali talaba tanlanmagan';
+        selectedBox.appendChild(empty);
+        return;
+      }
+      keys.forEach(function (id) {
+        var chip = document.createElement('span');
+        chip.className = 'pick-chip';
+        chip.textContent = selected[id] + ' ';
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'pick-rm';
+        rm.setAttribute('aria-label', 'Olib tashlash');
+        rm.textContent = '×';
+        rm.addEventListener('click', function () {
+          delete selected[id];
+          renderSelected();
+          renderGroupList();
+        });
+        var inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'student_ids';
+        inp.value = id;
+        chip.appendChild(rm);
+        chip.appendChild(inp);
+        selectedBox.appendChild(chip);
+      });
+    }
+
+    function addStudent(id, label) {
+      if (!id) return;
+      selected[String(id)] = label;
+      renderSelected();
+      renderGroupList();
+    }
+
+    function renderGroupList() {
+      var g = guruhSel.value;
+      groupList.innerHTML = '';
+      if (!g) { groupBox.hidden = true; return; }
+      groupBox.hidden = false;
+      var matches = allStudentOpts().filter(function (o) { return o.getAttribute('data-guruh') === g; });
+      if (!matches.length) {
+        var p = document.createElement('span');
+        p.className = 'muted';
+        p.textContent = g + ' guruhida faol talabalar topilmadi';
+        groupList.appendChild(p);
+        if (addAllBtn) addAllBtn.hidden = true;
+        return;
+      }
+      if (addAllBtn) addAllBtn.hidden = false;
+      matches.forEach(function (o) {
+        var id = o.value;
+        var label = o.textContent;
+        var isAdded = Boolean(selected[id]);
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isAdded ? 'btn-sm pick-added' : 'btn-sm';
+        btn.textContent = (isAdded ? '✓ ' : '+ ') + label;
+        btn.addEventListener('click', function () {
+          if (selected[id]) delete selected[id];
+          else selected[id] = label;
+          renderSelected();
+          renderGroupList();
+        });
+        groupList.appendChild(btn);
+      });
+    }
+
+    stuSel.addEventListener('change', function () {
+      var opt = stuSel.options[stuSel.selectedIndex];
+      if (opt && opt.value) {
+        addStudent(opt.value, opt.textContent);
+        stuSel.value = '';
+      }
+    });
+
+    guruhSel.addEventListener('change', renderGroupList);
+
+    if (addAllBtn) {
+      addAllBtn.addEventListener('click', function () {
+        var g = guruhSel.value;
+        allStudentOpts().forEach(function (o) {
+          if (o.getAttribute('data-guruh') === g) selected[o.value] = o.textContent;
+        });
+        renderSelected();
+        renderGroupList();
+      });
+    }
+
+    var form = picker.closest('form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        if (!Object.keys(selected).length) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          showToast('Kamida bitta talaba tanlang');
+        }
+      }, true);
+    }
+
+    renderSelected();
+  }
 })();

@@ -512,8 +512,8 @@ router.get('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (
 }));
 
 router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async (req, res) => {
-  const guruh = String(req.body.guruh || '').trim() || null;
-  const studentId = req.body.student_id ? Number(req.body.student_id) : null;
+  const rawIds = [].concat(req.body.student_ids || [], req.body.student_id || []);
+  const studentIds = [...new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0))];
   const fanId = Number(req.body.fan_id);
   const teacherId = Number(req.body.teacher_id);
   const sana = String(req.body.topshirish_sanasi || '').trim();
@@ -522,12 +522,11 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
   const format = String(req.body.topshirish_formati || '').trim();
   const izoh = String(req.body.dekanat_izoh || '').trim() || null;
 
-  const hasStudent = Number.isSafeInteger(studentId) && studentId > 0;
-  if ((!guruh && !hasStudent)
+  if (!studentIds.length
     || !Number.isSafeInteger(fanId) || fanId <= 0
     || !Number.isSafeInteger(teacherId) || teacherId <= 0
     || !isYmd(sana) || !vaqt || !joy || !FORMAT_KODLAR.has(format)) {
-    flash(req, 'err', "Guruh yoki talaba hamda fan, o'qituvchi, sana, soat, qayerda, format maydonlarini to'ldiring");
+    flash(req, 'err', "Kamida bitta talaba hamda fan, o'qituvchi, sana, soat, qayerda, format maydonlarini to'ldiring");
     return res.redirect('/qayta_topshirish/elon');
   }
 
@@ -542,70 +541,38 @@ router.post('/qayta_topshirish/elon', requireRole('admin', 'dekanat'), ah(async 
     return res.redirect('/qayta_topshirish/elon');
   }
 
-  if (guruh) {
-    const { rows: [g] } = await db.query('SELECT nomi, fakultet_id FROM guruhlar WHERE nomi = $1', [guruh]);
-    if (!g) {
-      flash(req, 'err', 'Tanlangan guruh topilmadi');
+  for (const sid of studentIds) {
+    const stCheck = await studentAllowed(req.user, sid, req);
+    if (!stCheck.ok) {
+      flash(req, 'err', stCheck.msg);
       return res.redirect('/qayta_topshirish/elon');
     }
-    if (req.user.role === 'dekanat') {
-      const scope = await userScope(req.user, req);
-      if (!scope.fakultetId || Number(g.fakultet_id) !== Number(scope.fakultetId)) {
-        flash(req, 'err', 'Tanlangan guruh sizning fakultetingizga tegishli emas');
-        return res.redirect('/qayta_topshirish/elon');
-      }
-    }
-    const { rows: inserted } = await db.query(
-      `INSERT INTO qayta_topshirish_arizalar
-         (student_id, fan_id, teacher_id, sabab_turi, status, topshirish_sanasi,
-          topshirish_vaqti, topshirish_joyi, topshirish_formati, elon_yaratildi, dekanat_izoh)
-       SELECT u.id, $2, $3, 'qarzdorlik', 'tasdiqlandi', $4, $5, $6, $7, TRUE, $8
-         FROM users u
-         JOIN student_info si ON si.user_id = u.id
-        WHERE u.role = 'student' AND u.status = TRUE AND si.guruh = $1
-       RETURNING id`,
-      [guruh, fanId, teacherId, sana, vaqt, joy, format, izoh],
-    );
-    if (!inserted.length) {
-      flash(req, 'err', `${guruh} guruhida faol talabalar topilmadi`);
-      return res.redirect('/qayta_topshirish/elon');
-    }
-    await audit({
-      req,
-      amal: 'qayta_topshirish.elon_group_create',
-      obyekt: 'qayta_topshirish_arizalar',
-      obyektId: inserted[0].id,
-      yangi: { guruh, count: inserted.length, fan_id: fanId, sana, vaqt, joy, format },
-    });
-    flash(req, 'ok', `${guruh} guruhidagi ${inserted.length} ta talaba uchun e'lon yaratildi`);
-    return res.redirect('/qayta_topshirish');
   }
 
-  const stCheck = await studentAllowed(req.user, studentId, req);
-  if (!stCheck.ok) {
-    flash(req, 'err', stCheck.msg);
-    return res.redirect('/qayta_topshirish/elon');
-  }
-
-  const { rows: [created] } = await db.query(
+  const { rows: inserted } = await db.query(
     `INSERT INTO qayta_topshirish_arizalar
        (student_id, fan_id, teacher_id, sabab_turi, status, topshirish_sanasi,
         topshirish_vaqti, topshirish_joyi, topshirish_formati, elon_yaratildi, dekanat_izoh)
-     VALUES ($1, $2, $3, 'qarzdorlik', 'tasdiqlandi', $4, $5, $6, $7, TRUE, $8)
+     SELECT sid, $2, $3, 'qarzdorlik', 'tasdiqlandi', $4, $5, $6, $7, TRUE, $8
+       FROM unnest($1::int[]) AS sid
      RETURNING id`,
-    [studentId, fanId, teacherId, sana, vaqt, joy, format, izoh],
+    [studentIds, fanId, teacherId, sana, vaqt, joy, format, izoh],
   );
 
   await audit({
     req,
-    amal: 'qayta_topshirish.elon_create',
+    amal: studentIds.length > 1 ? 'qayta_topshirish.elon_group_create' : 'qayta_topshirish.elon_create',
     obyekt: 'qayta_topshirish_arizalar',
-    obyektId: created.id,
-    yangi: { student_id: studentId, fan_id: fanId, sana, vaqt, joy, format },
+    obyektId: inserted[0].id,
+    yangi: { student_ids: studentIds, fan_id: fanId, sana, vaqt, joy, format },
   });
 
-  flash(req, 'ok', "E'lon yaratildi va talaba akkauntiga yuborildi");
-  res.redirect(`/qayta_topshirish/ariza/${created.id}`);
+  if (inserted.length === 1) {
+    flash(req, 'ok', "E'lon yaratildi va talaba akkauntiga yuborildi");
+    return res.redirect(`/qayta_topshirish/ariza/${inserted[0].id}`);
+  }
+  flash(req, 'ok', `${inserted.length} ta tanlangan talaba uchun e'lon yaratildi`);
+  res.redirect('/qayta_topshirish');
 }));
 
 // 3d. GET/POST /qayta_topshirish/ogohlantirishlar — Guruh yoki alohida talabaga ogohlantirish yuborish
