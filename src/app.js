@@ -51,6 +51,7 @@ function createApp() {
   const plugins = loadPlugins();
   const viewsDirs = [path.join(__dirname, 'views'), ...plugins.map((p) => p.viewsDir).filter(Boolean)];
   app.set('views', viewsDirs);
+  app.locals.assetV = Date.now().toString(36);
 
   // Xavfsizlik sarlavhalari + CSP (K-07): inline skript/stil yo'q
   app.use(helmet({

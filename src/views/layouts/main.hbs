@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
   <title>{{#if title}}{{title}} — {{/if}}Dekanat navbat</title>
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/app.css?v={{assetV}}">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body hx-headers='{"X-CSRF-Token":"{{csrfToken}}"}'>
@@ -51,6 +51,6 @@
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="/js/htmx.min.js"></script>
-<script src="/js/app.js"></script>
+<script src="/js/app.js?v={{assetV}}"></script>
 </body>
 </html>

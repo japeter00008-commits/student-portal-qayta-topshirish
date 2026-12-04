@@ -136,7 +136,14 @@
     function renderGroupList() {
       var g = guruhSel.value;
       groupList.innerHTML = '';
-      if (!g) { groupBox.hidden = true; return; }
+      if (!g) {
+        var hint = document.createElement('span');
+        hint.className = 'muted';
+        hint.textContent = 'Yuqoridan guruhni tanlang — talabalar ro\'yxati shu yerda chiqadi';
+        groupList.appendChild(hint);
+        if (addAllBtn) addAllBtn.hidden = true;
+        return;
+      }
       groupBox.hidden = false;
       var matches = allStudentOpts().filter(function (o) { return o.getAttribute('data-guruh') === g; });
       if (!matches.length) {
